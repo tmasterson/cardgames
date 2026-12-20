@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Tom Masterson
+// SPDX-License-Identifier: GPL-3.0-only
+//
 // Package generic is a set of types and meghods used by all cardgames.
 package generic
 

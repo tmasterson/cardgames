@@ -1,6 +1,9 @@
+// Copyright (C) 2026 Tom Masterson
+// SPDX-License-Identifier: GPL-3.0-only
+//
 module github.com/tmasterson/cardgames
 
-go 1.14
+go 1.24
 
 require (
 	github.com/gdamore/encoding v1.0.1 // indirect

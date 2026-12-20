@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Tom Masterson
+// SPDX-License-Identifier: GPL-3.0-only
+//
 // This version allows a user to play the game klondike
 // It uses the ncurses tcell created by Garrett D'Amore which can be gotten by
 // go get -u github.com/gdamore/tcell
@@ -16,7 +19,6 @@ import (
 
 	"github.com/gdamore/tcell"
 	"github.com/mattn/go-runewidth"
-	"github.com/tmasterson/cardgames/generic"
 	"github.com/tmasterson/cardgames/solitaire"
 )
 
@@ -29,27 +31,11 @@ type box struct {
 	style                     tcell.Style
 }
 
-// Move is a structure to track moves.
-// from:  Stack to mover cards from
-// to:  Stack to move cards to
-// pass:  Number of passes through the waste stack
-// howmany:  Number of cards to move
-type move struct {
-	from    int
-	to      int
-	pass    int
-	howmany int
+type screenLayout struct {
+	waste       box
+	foundations [foundationCount]box
+	tableau     box
 }
-
-// This variable sets up logging to the file game.out which will show each move and is automatically truncated for each run.
-//var (
-//	f, err = os.OpenFile("game.out", os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0644)
-//	logger = log.New(f, "", log.LstdFlags)
-//)
-
-// Define the boxes for easier manipulation
-var wasteArea, ace1, ace2, ace3, ace4, playArea box
-var vcount int
 
 // Print a string in a given area of the screen in a given style
 // s: The screen variable
@@ -110,276 +96,151 @@ func makeBox(s tcell.Screen, title string, leftX, topY, rightX, botY int, style 
 // style: The style for the screen
 //
 // Returns: Returns an error if one occurs otherwise nil
-//
-func drawScreen(s tcell.Screen, style tcell.Style) error {
+func drawScreen(s tcell.Screen, style tcell.Style, variant int) (screenLayout, error) {
+	var layout screenLayout
 	w, h := s.Size()
 	if w < 80 || h < 25 {
-		return errors.New("Screen size must be at least 80 by 25")
+		return layout, errors.New("Screen size must be at least 80 by 25")
 	}
 	center := w / 2
-	title := fmt.Sprintf("Klondike %d variant", vcount)
+	title := fmt.Sprintf("Klondike %d variant", variant)
 	putString(s, center-len(title)/2, 0, style, title)
 	var err error
-	wasteArea, err = makeBox(s, "Waste", 0, 2, 10, 4, style)
+	layout.waste, err = makeBox(s, "Waste", 0, 2, 10, 4, style)
 	if err != nil {
-		return err
+		return layout, err
 	}
-	ace1, err = makeBox(s, "Ace", wasteArea.rightX+2, wasteArea.topY, wasteArea.rightX+8, wasteArea.topY+2, style)
+	previous := layout.waste
+	for i := range layout.foundations {
+		left := previous.rightX + 1
+		if i == 0 {
+			left++
+		}
+		layout.foundations[i], err = makeBox(s, "Ace", left, layout.waste.topY, left+6, layout.waste.topY+2, style)
+		if err != nil {
+			return layout, err
+		}
+		previous = layout.foundations[i]
+	}
+	layout.tableau, err = makeBox(s, "Tableau", 0, layout.foundations[0].botY+2, 23, layout.foundations[1].botY+16, style)
 	if err != nil {
-		return err
+		return layout, err
 	}
-	ace2, err = makeBox(s, "Ace", ace1.rightX+1, wasteArea.topY, ace1.rightX+7, wasteArea.topY+2, style)
-	if err != nil {
-		return err
-	}
-	ace3, err = makeBox(s, "Ace", ace2.rightX+1, wasteArea.topY, ace2.rightX+7, wasteArea.topY+2, style)
-	if err != nil {
-		return err
-	}
-	ace4, err = makeBox(s, "Ace", ace3.rightX+1, wasteArea.topY, ace3.rightX+7, wasteArea.topY+2, style)
-	if err != nil {
-		return err
-	}
-	playArea, err = makeBox(s, "Tableau", 0, ace1.botY+2, 23, ace2.botY+16, style)
-	if err != nil {
-		return err
-	}
-	x := playArea.rightX + 5
-	y := playArea.topY
+	x := layout.tableau.rightX + 5
+	y := layout.tableau.topY
 	putString(s, (w-x)/2-3, y, style, "Moves:")
 	y++
-	putString(s, x, y, style, "All moves are a two character instruction.")
-	y++
-	putString(s, x, y, style, "AG will move from stack 1 to stack 7.")
-	y++
-	putString(s, x, y, style, "wA will move from waste to stack 1.")
-	y++
-	putString(s, x, y, style, "w<Enter will move from waste to an ace stack.")
-	y++
-	putString(s, x, y, style, "A<enter will move from stack 1 to an ace stack.")
-	s.Show()
-	return nil
+	instructions := []string{
+		"All moves are a two character instruction.",
+		"AG will move from stack 1 to stack 7.",
+		"wA will move from waste to stack 1.",
+		"w<Enter will move from waste to an ace stack.",
+		"A<enter will move from stack 1 to an ace stack.",
+	}
+	for _, instruction := range instructions {
+		putString(s, x, y, style, instruction)
+		y++
+	}
+	return layout, nil
 }
 
 // ShowStack prints the face up cards in each stack
 // s: Screen variable
 // stacks: A slice containing all the stacks or Piles of cards
 // style: The style for the cards
-func showStacks(s tcell.Screen, stacks []solitaire.Pile, style tcell.Style) {
+func showStacks(s tcell.Screen, stacks []solitaire.Pile, layout screenLayout, style tcell.Style) {
 	for i, pile := range stacks {
 		switch pile.Ptype {
-		case 'T':
+		case solitaire.Tableau:
 			k := 1
 			for _, card := range pile.Cards {
 				if card.Faceup {
-					putString(s, playArea.leftX+i*3+2, playArea.topY+k, style, card.Rank+card.Suit)
+					putString(s, layout.tableau.leftX+i*3+2, layout.tableau.topY+k, style, card.Rank+card.Suit)
 					k++
 				}
 			}
-			for playArea.topY+k < playArea.botY-1 {
-				putString(s, playArea.leftX+i*3+2, playArea.topY+k, style, "  ")
+			for layout.tableau.topY+k < layout.tableau.botY-1 {
+				putString(s, layout.tableau.leftX+i*3+2, layout.tableau.topY+k, style, "  ")
 				k++
 			}
-		case 'W':
+		case solitaire.Waste:
 			if len(pile.Cards) > 0 {
 				card := pile.Cards[pile.Firstfaceup]
-				putString(s, wasteArea.cardArea, wasteArea.topY+1, style, card.Rank+card.Suit)
+				putString(s, layout.waste.cardArea, layout.waste.topY+1, style, card.Rank+card.Suit)
 			} else {
-				putString(s, wasteArea.cardArea, wasteArea.topY+1, style, "  ")
+				putString(s, layout.waste.cardArea, layout.waste.topY+1, style, "  ")
 			}
-		case 'A':
+		case solitaire.Foundation:
 			if len(pile.Cards) > 0 {
 				card := pile.Cards[len(pile.Cards)-1]
-				switch card.Suit {
-				case "S":
-					putString(s, ace1.cardArea, ace1.topY+1, style, card.Rank+card.Suit)
-				case "H":
-					putString(s, ace2.cardArea, ace2.topY+1, style, card.Rank+card.Suit)
-				case "D":
-					putString(s, ace3.cardArea, ace3.topY+1, style, card.Rank+card.Suit)
-				case "C":
-					putString(s, ace4.cardArea, ace4.topY+1, style, card.Rank+card.Suit)
+				if foundation := foundationForSuit(card.Suit); foundation >= firstFoundation {
+					area := layout.foundations[foundation-firstFoundation]
+					putString(s, area.cardArea, area.topY+1, style, card.Rank+card.Suit)
 				}
 			}
 		}
 	}
-	s.Show()
 }
 
-// DealToWaste deals cards from the deck to the waste stack.
-// If all cards have been dealt from the deck it turns the waste stack into the deck
-// and increments the pass count.
+// parseKey translates a key event into a move action.
 //
-// stacks: A slice containing all the stacks (could probably be just the wast stack)
-// deck: A pointer to the deck
-// pass: The pass count
-//
-// returns: The pass count
-func dealToWaste(stacks []solitaire.Pile, deck *generic.Deck, pass int) int {
-	if len(stacks[7].Cards) > 0 {
-		stacks[7].Cards[stacks[7].Firstfaceup].Turn()
-	}
-	if deck.AllDealt {
-		deck.Cards = deck.Cards[:0]
-		deck.Cards = append(deck.Cards, stacks[7].Cards...)
-		deck.LastDealt = 0
-		deck.AllDealt = false
-		stacks[7].Cards = stacks[7].Cards[:0]
-		pass++
-	}
-	stacks[7].Cards = append(stacks[7].Cards, deck.Deal(vcount, 1)...)
-	stacks[7].Firstfaceup = len(stacks[7].Cards) - 1
-	return pass
-}
-
-// processKey handles the processing of key strokes
-//
-// ev:  The event that that contains the key.
-// stacks:  The card stacks.  Passed primarily to handle dealing to the waste stack
-// deck:  The deck of cards.  Passed to handle dealing to the waste pile.
-// pass:  Number of passes so far reset by the deal to waste function.
-// movefrom:  The stack to move cards from on initial call it is -1 and is passed again to set the move to stack.
-//
-// returns: a filled move structure
-//
-func processKey(ev *tcell.EventKey, stacks []solitaire.Pile, deck *generic.Deck, cm move) move {
-	var ret move
+// stacks is used to determine the destination foundation for Enter.
+func parseKey(ev *tcell.EventKey, stacks []solitaire.Pile, cm move) move {
+	ret := move{from: -1, to: -1, pass: cm.pass}
 	switch ev.Key() {
 	case tcell.KeyEnter:
-		if cm.from != -1 {
-			if len(stacks[cm.from].Cards) != 0 {
-				switch stacks[cm.from].Cards[len(stacks[cm.from].Cards)-1].Suit {
-				case "S":
-					ret.from = cm.from
-					ret.to = 8
-					ret.pass = cm.pass
-					ret.howmany = 1
-				case "H":
-					ret.from = cm.from
-					ret.to = 9
-					ret.pass = cm.pass
-					ret.howmany = 1
-				case "D":
-					ret.from = cm.from
-					ret.to = 10
-					ret.pass = cm.pass
-					ret.howmany = 1
-				case "C":
-					ret.from = cm.from
-					ret.to = 11
-					ret.pass = cm.pass
-					ret.howmany = 1
-				}
-			} else {
-				ret.from = -1
-				ret.to = -1
-				ret.pass = cm.pass
+		if cm.from != -1 && len(stacks[cm.from].Cards) != 0 {
+			ret.to = foundationForSuit(stacks[cm.from].Cards[len(stacks[cm.from].Cards)-1].Suit)
+			if ret.to >= firstFoundation {
+				ret.from = cm.from
+				ret.count = 1
 			}
 		}
 	case tcell.KeyRune:
-		switch unicode.ToUpper(ev.Rune()) {
+		key := unicode.ToUpper(ev.Rune())
+		switch key {
 		case 'Q':
-			ret.from = -1
-			ret.to = -1
 			ret.pass = 3
+		case 'M':
+			ret.autoFoundation = true
 		case ' ':
-			ret.from = -1
-			ret.to = -1
-			ret.pass = dealToWaste(stacks[:], deck, cm.pass)
+			ret.deal = true
 		case 'A', 'B', 'C', 'D', 'E', 'F', 'G':
-			//		logger.Printf("in tableau")
 			if cm.from == -1 {
-				ret.from = int(unicode.ToUpper(ev.Rune()) - 'A')
-				ret.to = -1
-				ret.pass = cm.pass
-				ret.howmany = cm.howmany
+				ret.from = int(key - 'A')
 			} else {
 				ret.from = cm.from
-				ret.to = int(unicode.ToUpper(ev.Rune()) - 'A')
-				ret.pass = cm.pass
-				ret.howmany = cm.howmany
+				ret.to = int(key - 'A')
 			}
+			ret.count = cm.count
 		case 'W':
-			//		logger.Printf("in waste")
-			ret.from = 7
-			ret.to = -1
-			ret.pass = cm.pass
+			ret.from = wastePile
 		case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
-			ret.from = -1
-			ret.to = -1
-			ret.pass = cm.pass
-			ret.howmany = cm.howmany*10 + int(ev.Rune()-'0')
-			if ret.howmany > 12 {
-				ret.howmany = 0
+			ret.count = cm.count*10 + int(key-'0')
+			if ret.count > 12 {
+				ret.count = 0
 			}
-		default:
-			ret.from = -1
-			ret.to = -1
-			ret.pass = cm.pass
 		}
 	}
 	return ret
 }
 
-func moveCards(stacks []solitaire.Pile, cm move) move {
-	//logger.Printf("cm = %v", cm)
-	if cm.from > -1 && cm.to > -1 {
-		if cm.to != cm.from {
-			if cm.to > 7 && stacks[cm.from].Firstfaceup < len(stacks[cm.from].Cards)-1 {
-				cm.howmany = len(stacks[cm.from].Cards) - 1
-			} else {
-				if cm.howmany < 1 {
-					cm.howmany = stacks[cm.from].Firstfaceup
-				} else {
-					cm.howmany = len(stacks[cm.from].Cards) - cm.howmany
-				}
-			}
-			if stacks[cm.from].CheckMove(&stacks[cm.to], cm.howmany) {
-				stacks[cm.from].DoMove(&stacks[cm.to], cm.howmany)
-			}
-		}
-		cm.from = -1
-		cm.to = -1
-		cm.howmany = 0
-	}
-	return cm
+func (g *game) handleKey(ev *tcell.EventKey) {
+	g.apply(parseKey(ev, g.stacks, g.move))
 }
 
 // PlayGame is the main function that handles all aspects of the game.
 //
 // s: Screnn variable.
 // style: The style for the screen.
-func playGame(s tcell.Screen, style tcell.Style) int {
-	stacks := make([]solitaire.Pile, 12)
-	deck := generic.NewDeck()
-	deck.Shuffle()
-	// Make aces low card instead of high card
-	for i := range deck.Cards {
-		if deck.Cards[i].Rvalue == 14 { // change aces to 1 instead of 14
-			deck.Cards[i].Rvalue = 1
-		}
-	}
-	for i := range stacks {
-		switch i {
-		case 0, 1, 2, 3, 4, 5, 6: // tableau
-			stacks[i].Cards = deck.Deal(i+1, 1)
-			stacks[i].Firstfaceup = len(stacks[i].Cards) - 1
-			stacks[i].Ptype = 'T'
-		case 7: // waste
-			stacks[i].Cards = deck.Deal(3, 1)
-			stacks[i].Ptype = 'W'
-			stacks[i].Firstfaceup = len(stacks[i].Cards) - 1
-		case 8, 9, 10, 11: // aces
-			stacks[i].Ptype = 'A'
-		}
-	}
+func playGame(s tcell.Screen, style tcell.Style, variant int, layout screenLayout) int {
+	g := newGame(variant)
 	w, h := s.Size()
 	putString(s, 0, h-1, style, strings.Repeat(" ", w-1))
 	s.Show()
-	cardmove := move{from: -1, to: -1, pass: 0, howmany: 0}
-	for cardmove.pass < vcount {
-		showStacks(s, stacks, style)
-		putString(s, 0, h-1, style, fmt.Sprintf("Pass# %02d, Waste# %02d, Deck# %02d", cardmove.pass, len(stacks[7].Cards), len(deck.Cards)-deck.LastDealt))
+	for g.move.pass < g.config.maxPasses {
+		showStacks(s, g.stacks, layout, style)
+		putString(s, 0, h-1, style, fmt.Sprintf("Pass# %02d, Waste# %02d, Deck# %02d", g.move.pass, len(g.stacks[wastePile].Cards), len(g.deck.Cards)-g.deck.LastDealt))
 		s.Show()
 		ev := s.PollEvent()
 		switch ev := ev.(type) {
@@ -387,19 +248,18 @@ func playGame(s tcell.Screen, style tcell.Style) int {
 			if ev.Key() == tcell.KeyCtrlL {
 				s.Sync()
 			} else {
-				cardmove = moveCards(stacks[:], processKey(ev, stacks[:], &deck, cardmove))
-				//logger.Printf("cardmove = %v", cardmove)
+				g.handleKey(ev)
 			}
 		}
 		total := 0
-		for i := 8; i < 12; i++ { // total the number of cards in aces
-			total += len(stacks[i].Cards)
+		for i := firstFoundation; i < firstFoundation+foundationCount; i++ {
+			total += len(g.stacks[i].Cards)
 		}
 		if total == 52 { // if all cards are in aces stacks we are done
 			return -1
 		}
 	}
-	return cardmove.pass
+	return g.move.pass
 }
 
 func main() {
@@ -409,8 +269,8 @@ func main() {
 	//defer f.Close()
 	numptr := flag.Int("v", 3, "Variant of klondike 1 or 3")
 	flag.Parse()
-	vcount = *numptr
-	if vcount != 1 && vcount != 3 {
+	variant := *numptr
+	if variant != 1 && variant != 3 {
 		fmt.Fprintf(os.Stderr, "Variant must be 1 or 3\n")
 		os.Exit(1)
 	}
@@ -429,12 +289,13 @@ func main() {
 		Background(tcell.ColorWhite))
 	s.Clear()
 	s.HideCursor()
-	if err := drawScreen(s, tcell.StyleDefault); err != nil {
+	layout, err := drawScreen(s, tcell.StyleDefault, variant)
+	if err != nil {
 		s.Fini()
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	st := playGame(s, tcell.StyleDefault)
+	st := playGame(s, tcell.StyleDefault, variant, layout)
 	s.Fini()
 	if st == -1 {
 		fmt.Println("Congratulations you won!")

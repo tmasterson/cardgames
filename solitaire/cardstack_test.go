@@ -1,3 +1,5 @@
+// Copyright (C) 2026 Tom Masterson
+// SPDX-License-Identifier: GPL-3.0-only
 package solitaire
 
 import (
@@ -5,6 +7,27 @@ import (
 
 	"github.com/tmasterson/cardgames/generic"
 )
+
+func (p *Pile) CheckMove(to *Pile, index int) bool {
+	if to == nil || index < 0 || index >= len(p.Cards) || len(p.Cards) == 0 || p.Ptype == Foundation {
+		return false
+	}
+	card1 := p.Cards[index]
+	var card2 generic.Card
+	if len(to.Cards) > 0 {
+		card2 = to.Cards[len(to.Cards)-1]
+	}
+	switch to.Ptype {
+	case Tableau:
+		return (card1.Rvalue == card2.Rvalue-1 && card1.Color != card2.Color && card1.Faceup && card2.Faceup) ||
+			(card1.Rvalue == 13 && card2.Rvalue == 0 && card1.Faceup)
+	case Foundation:
+		return (card1.Rvalue == 1 && card2.Rvalue == 0) ||
+			(card1.Rvalue-1 == card2.Rvalue && card1.Suit == card2.Suit)
+	default:
+		return false
+	}
+}
 
 func TestAdd(t *testing.T) {
 	var p1 Pile
@@ -101,6 +124,11 @@ func TestCheckMove(t *testing.T) {
 	if p1.CheckMove(&p2, 0) {
 		t.Errorf("expected false but was true")
 	}
+	p1.Cards = append(p1.Cards, generic.NewCard("K", "S", "black", 13, 16, true))
+	if p1.CheckMove(&p2, -1) || p1.CheckMove(&p2, 1) {
+		t.Errorf("out-of-range move indexes should be rejected")
+	}
+	p1.Cards = p1.Cards[:0]
 	p1.Cards = append(p1.Cards, generic.NewCard("K", "S", "black", 13, 16, false))
 	p1.Cards = append(p1.Cards, generic.NewCard("j", "S", "black", 11, 16, true))
 	p2.Cards = append(p2.Cards, generic.NewCard("t", "H", "red", 10, 8, true))
@@ -113,15 +141,15 @@ func TestCheckMove(t *testing.T) {
 	if p1.CheckMove(&p2, 0) {
 		t.Errorf("Can not move a king at the bottom of a pile")
 	}
-    p1.Cards = p1.Cards[:0]
-    p2.Cards = p2.Cards[:0]
+	p1.Cards = p1.Cards[:0]
+	p2.Cards = p2.Cards[:0]
 	p1.Cards = append(p1.Cards, generic.NewCard("K", "S", "black", 13, 16, true))
 	p2.Cards = append(p2.Cards, generic.NewCard("Q", "S", "black", 12, 16, true))
 	if !p1.CheckMove(&p2, 0) {
 		t.Errorf("Expected true moving %v %c, to %v %c", p1.Cards, p1.Ptype, p2.Cards, p2.Ptype)
 	}
-    p1.Cards = p1.Cards[:0]
-    p2.Cards = p2.Cards[:0]
+	p1.Cards = p1.Cards[:0]
+	p2.Cards = p2.Cards[:0]
 	p1.Cards = append(p1.Cards, generic.NewCard("K", "S", "black", 13, 16, true))
 	p1.Cards = append(p1.Cards, generic.NewCard("j", "S", "black", 11, 16, true))
 	p2.Cards = append(p2.Cards, generic.NewCard("t", "H", "red", 10, 8, true))
@@ -172,5 +200,78 @@ func TestDoMove(t *testing.T) {
 	p2.DoMove(&p1, 2)
 	if p2.Firstfaceup != 1 {
 		t.Errorf("First faceup should be 1 but is %d", p2.Firstfaceup)
+	}
+}
+
+func TestMoveToRevealsNextCard(t *testing.T) {
+	source := Pile{
+		Cards: []generic.Card{
+			generic.NewCard("Q", "S", "black", 12, 16, false),
+			generic.NewCard("J", "H", "red", 11, 8, true),
+		},
+		Firstfaceup: 1,
+		Ptype:       Tableau,
+	}
+	target := Pile{Ptype: Tableau}
+
+	if !source.MoveTo(&target, 1) {
+		t.Fatal("MoveTo should accept a valid suffix")
+	}
+	if len(source.Cards) != 1 || !source.Cards[0].Faceup {
+		t.Fatalf("source should reveal its remaining card: %+v", source)
+	}
+	if len(target.Cards) != 1 || target.Cards[0].Rank != "J" {
+		t.Fatalf("target received the wrong cards: %+v", target)
+	}
+}
+
+func TestMoveStart(t *testing.T) {
+	pile := Pile{
+		Cards:       make([]generic.Card, 4),
+		Firstfaceup: 2,
+	}
+	tests := []struct {
+		count int
+		want  int
+		ok    bool
+	}{
+		{count: 0, want: 2, ok: true},
+		{count: 1, want: 3, ok: true},
+		{count: 4, want: 0, ok: true},
+		{count: 5, want: 0, ok: false},
+	}
+	for _, test := range tests {
+		got, ok := pile.MoveStart(test.count)
+		if got != test.want || ok != test.ok {
+			t.Errorf("MoveStart(%d) = (%d, %t), want (%d, %t)", test.count, got, ok, test.want, test.ok)
+		}
+	}
+}
+
+func TestApplyMove(t *testing.T) {
+	piles := []Pile{
+		{
+			Cards:       []generic.Card{generic.NewCard("Q", "H", "red", 12, 8, true)},
+			Firstfaceup: 0,
+			Ptype:       Tableau,
+		},
+		{
+			Cards:       []generic.Card{generic.NewCard("K", "S", "black", 13, 16, true)},
+			Firstfaceup: 0,
+			Ptype:       Tableau,
+		},
+	}
+	if !ApplyMove(piles, Move{From: 0, To: 1, Count: 1}, func(from, to *Pile, index int) bool {
+		return from.Cards[index].Rvalue+1 == to.Cards[len(to.Cards)-1].Rvalue
+	}) {
+		t.Fatal("ApplyMove should accept a valid move")
+	}
+	if len(piles[0].Cards) != 0 || len(piles[1].Cards) != 2 {
+		t.Fatalf("unexpected piles after move: %+v", piles)
+	}
+	if ApplyMove(piles, Move{From: 0, To: 1, Count: 1}, func(from, to *Pile, index int) bool {
+		return from.Cards[index].Rvalue+1 == to.Cards[len(to.Cards)-1].Rvalue
+	}) {
+		t.Fatal("ApplyMove should reject an empty source")
 	}
 }
