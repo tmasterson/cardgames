@@ -205,10 +205,10 @@ func TestDoMove(t *testing.T) {
 
 func TestMoveToRevealsNextCard(t *testing.T) {
 	source := Pile{
-		Cards: []generic.Card{
+		Stack: generic.Stack{Cards: []generic.Card{
 			generic.NewCard("Q", "S", "black", 12, 16, false),
 			generic.NewCard("J", "H", "red", 11, 8, true),
-		},
+		}},
 		Firstfaceup: 1,
 		Ptype:       Tableau,
 	}
@@ -227,7 +227,7 @@ func TestMoveToRevealsNextCard(t *testing.T) {
 
 func TestMoveStart(t *testing.T) {
 	pile := Pile{
-		Cards:       make([]generic.Card, 4),
+		Stack:       generic.Stack{Cards: make([]generic.Card, 4)},
 		Firstfaceup: 2,
 	}
 	tests := []struct {
@@ -251,12 +251,12 @@ func TestMoveStart(t *testing.T) {
 func TestApplyMove(t *testing.T) {
 	piles := []Pile{
 		{
-			Cards:       []generic.Card{generic.NewCard("Q", "H", "red", 12, 8, true)},
+			Stack:       generic.Stack{Cards: []generic.Card{generic.NewCard("Q", "H", "red", 12, 8, true)}},
 			Firstfaceup: 0,
 			Ptype:       Tableau,
 		},
 		{
-			Cards:       []generic.Card{generic.NewCard("K", "S", "black", 13, 16, true)},
+			Stack:       generic.Stack{Cards: []generic.Card{generic.NewCard("K", "S", "black", 13, 16, true)}},
 			Firstfaceup: 0,
 			Ptype:       Tableau,
 		},

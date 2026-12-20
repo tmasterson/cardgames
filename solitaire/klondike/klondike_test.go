@@ -208,20 +208,20 @@ func TestGameMoveAllToFoundations(t *testing.T) {
 		g.stacks[i].Ptype = solitaire.Foundation
 	}
 	g.stacks[0] = solitaire.Pile{
-		Cards: []generic.Card{
+		Stack: generic.Stack{Cards: []generic.Card{
 			generic.NewCard("4", "S", "black", 4, 16, false),
 			generic.NewCard("A", "S", "black", 1, 16, true),
-		},
+		}},
 		Firstfaceup: 1,
 		Ptype:       solitaire.Tableau,
 	}
 	g.stacks[1] = solitaire.Pile{
-		Cards:       []generic.Card{generic.NewCard("2", "S", "black", 2, 16, true)},
+		Stack:       generic.Stack{Cards: []generic.Card{generic.NewCard("2", "S", "black", 2, 16, true)}},
 		Firstfaceup: 0,
 		Ptype:       solitaire.Tableau,
 	}
 	g.stacks[wastePile] = solitaire.Pile{
-		Cards:       []generic.Card{generic.NewCard("A", "H", "red", 1, 8, true)},
+		Stack:       generic.Stack{Cards: []generic.Card{generic.NewCard("A", "H", "red", 1, 8, true)}},
 		Firstfaceup: 0,
 		Ptype:       solitaire.Waste,
 	}

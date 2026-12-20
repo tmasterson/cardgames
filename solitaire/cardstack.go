@@ -29,10 +29,9 @@ type Move struct {
 // MoveValidator determines whether a move is legal for a particular game.
 type MoveValidator func(from, to *Pile, index int) bool
 
-// Pile is the base for all card stacks.
-// Could possibly be made into a generic hand and moved to the generic package
+// Pile is a solitaire card stack with visibility and pile-type metadata.
 type Pile struct {
-	Cards       []generic.Card
+	generic.Stack
 	Firstfaceup int
 	Ptype       PileType
 }
@@ -54,7 +53,7 @@ func ApplyMove(piles []Pile, move Move, validate MoveValidator) bool {
 // Add adds a card or cards to a pile
 func (p *Pile) Add(c []generic.Card) {
 	wasEmpty := len(p.Cards) == 0
-	p.Cards = append(p.Cards, c...)
+	p.Stack.Add(c)
 	if wasEmpty && len(p.Cards) > 0 {
 		p.Firstfaceup = 0
 	}
@@ -62,10 +61,7 @@ func (p *Pile) Add(c []generic.Card) {
 
 // Reduce Removes one or more cards from a pile.
 func (p *Pile) Reduce(n int) {
-	if n < 0 || n > len(p.Cards) {
-		return
-	}
-	p.Cards = p.Cards[:n]
+	p.Stack.Reduce(n)
 	if len(p.Cards) == 0 {
 		p.Firstfaceup = 0
 	} else if p.Firstfaceup >= len(p.Cards) {
@@ -98,8 +94,13 @@ func (p *Pile) MoveTo(to *Pile, index int) bool {
 		return false
 	}
 	reveal := index <= p.Firstfaceup
-	to.Add(p.Cards[index:])
-	p.Cards = p.Cards[:index]
+	wasEmpty := len(to.Cards) == 0
+	if !p.Stack.MoveTo(&to.Stack, index) {
+		return false
+	}
+	if wasEmpty && len(to.Cards) > 0 {
+		to.Firstfaceup = 0
+	}
 	if len(p.Cards) == 0 {
 		p.Firstfaceup = 0
 	} else if reveal {
