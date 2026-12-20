@@ -20,6 +20,9 @@ type variantConfig struct {
 	maxPasses int
 }
 
+// configForVariant performs the config for variant operation.
+// It accepts parameters variant int.
+// It returns variantConfig.
 func configForVariant(variant int) variantConfig {
 	switch variant {
 	case 1:
@@ -42,6 +45,9 @@ type move struct {
 	autoFoundation bool
 }
 
+// foundationForSuit performs the foundation for suit operation.
+// It accepts parameters suit string.
+// It returns int.
 func foundationForSuit(suit string) int {
 	switch suit {
 	case "S":
@@ -57,6 +63,9 @@ func foundationForSuit(suit string) int {
 	}
 }
 
+// checkMove performs the check move operation.
+// It accepts parameters from, to *solitaire.Pile, index int.
+// It returns bool.
 func checkMove(from, to *solitaire.Pile, index int) bool {
 	if from == nil || to == nil || index < 0 || index >= len(from.Cards) ||
 		len(from.Cards) == 0 || from.Ptype == solitaire.Foundation {
@@ -80,6 +89,9 @@ func checkMove(from, to *solitaire.Pile, index int) bool {
 	}
 }
 
+// dealToWasteVariant performs the deal to waste variant operation.
+// It accepts parameters stacks []solitaire.Pile, deck *generic.Deck, pass, variant int.
+// It returns int.
 func dealToWasteVariant(stacks []solitaire.Pile, deck *generic.Deck, pass, variant int) int {
 	waste := &stacks[wastePile]
 	if len(waste.Cards) > 0 {
@@ -97,13 +109,12 @@ func dealToWasteVariant(stacks []solitaire.Pile, deck *generic.Deck, pass, varia
 	return pass
 }
 
+// moveCards performs the move cards operation.
+// It accepts parameters stacks []solitaire.Pile, cm move.
+// It returns move.
 func moveCards(stacks []solitaire.Pile, cm move) move {
 	if cm.from > -1 && cm.to > -1 {
-		solitaire.ApplyMove(stacks, solitaire.Move{
-			From:  cm.from,
-			To:    cm.to,
-			Count: cm.count,
-		}, checkMove)
+		applyMove(stacks, cm)
 		cm.from = -1
 		cm.to = -1
 		cm.count = 0
@@ -111,6 +122,23 @@ func moveCards(stacks []solitaire.Pile, cm move) move {
 	return cm
 }
 
+// applyMove performs the apply move operation.
+// It accepts parameters stacks []solitaire.Pile, cm move.
+// It returns bool.
+func applyMove(stacks []solitaire.Pile, cm move) bool {
+	if cm.from < 0 || cm.to < 0 {
+		return false
+	}
+	return solitaire.ApplyMove(stacks, solitaire.Move{
+		From:  cm.from,
+		To:    cm.to,
+		Count: cm.count,
+	}, checkMove)
+}
+
+// moveAllToFoundations performs the move all to foundations operation.
+// It accepts no input parameters.
+// It returns no value.
 func (g *game) moveAllToFoundations() {
 	for {
 		moved := false
@@ -145,12 +173,18 @@ type game struct {
 	move    move
 }
 
+// newGame performs the new game operation.
+// It accepts parameters variant int.
+// It returns *game.
 func newGame(variant int) *game {
 	deck := generic.NewDeck()
 	deck.Shuffle()
 	return newGameWithDeck(variant, deck)
 }
 
+// newGameWithDeck performs the new game with deck operation.
+// It accepts parameters variant int, deck generic.Deck.
+// It returns *game.
 func newGameWithDeck(variant int, deck generic.Deck) *game {
 	g := &game{
 		variant: variant,
@@ -178,19 +212,42 @@ func newGameWithDeck(variant int, deck generic.Deck) *game {
 	return g
 }
 
-func (g *game) apply(action move) {
+// apply performs the apply operation.
+// It accepts parameters action move.
+// It returns bool.
+func (g *game) apply(action move) bool {
+	debugLogger.Printf("apply action from=%d to=%d count=%d deal=%t auto-foundation=%t", action.from, action.to, action.count, action.deal, action.autoFoundation)
+	action.pass = g.move.pass
+	applied := false
 	if action.deal {
 		g.move.pass = dealToWasteVariant(g.stacks, &g.deck, g.move.pass, g.config.wasteSize)
+		action.pass = g.move.pass
+		debugLogger.Printf("dealt waste size=%d pass=%d deck-position=%d", len(g.stacks[wastePile].Cards), g.move.pass, g.deck.LastDealt)
 		action.deal = false
+		action.from = -1
+		action.to = -1
+		action.count = 0
+		applied = true
 	}
 	if action.autoFoundation {
 		g.moveAllToFoundations()
+		debugLogger.Printf("auto-foundation complete")
 		action.autoFoundation = false
 		action.from = -1
 		action.to = -1
 		action.count = 0
 		g.move = action
-		return
+		return true
+	}
+	if action.from > -1 && action.to > -1 {
+		applied = applyMove(g.stacks, action)
+		debugLogger.Printf("move from=%d to=%d applied=%t", action.from, action.to, applied)
+		action.from = -1
+		action.to = -1
+		action.count = 0
+		g.move = action
+		return applied
 	}
 	g.move = moveCards(g.stacks, action)
+	return applied
 }

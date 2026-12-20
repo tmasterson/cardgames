@@ -36,7 +36,9 @@ type Pile struct {
 	Ptype       PileType
 }
 
-// ApplyMove validates and applies a move to a set of piles.
+// ApplyMove applies  move.
+// It accepts parameters piles []Pile, move Move, validate MoveValidator.
+// It returns bool.
 func ApplyMove(piles []Pile, move Move, validate MoveValidator) bool {
 	if move.From < 0 || move.From >= len(piles) ||
 		move.To < 0 || move.To >= len(piles) ||
@@ -50,7 +52,9 @@ func ApplyMove(piles []Pile, move Move, validate MoveValidator) bool {
 	return piles[move.From].MoveTo(&piles[move.To], start)
 }
 
-// Add adds a card or cards to a pile
+// Add performs the add operation.
+// It accepts parameters c []generic.Card.
+// It returns no value.
 func (p *Pile) Add(c []generic.Card) {
 	wasEmpty := len(p.Cards) == 0
 	p.Stack.Add(c)
@@ -59,7 +63,9 @@ func (p *Pile) Add(c []generic.Card) {
 	}
 }
 
-// Reduce Removes one or more cards from a pile.
+// Reduce performs the reduce operation.
+// It accepts parameters n int.
+// It returns no value.
 func (p *Pile) Reduce(n int) {
 	p.Stack.Reduce(n)
 	if len(p.Cards) == 0 {
@@ -69,7 +75,9 @@ func (p *Pile) Reduce(n int) {
 	}
 }
 
-// ChangeFirstFaceUp  Sets the first faceup card in a Pile.
+// ChangeFirstFaceUp performs the change first face up operation.
+// It accepts no input parameters.
+// It returns no value.
 func (p *Pile) ChangeFirstFaceUp() {
 	if len(p.Cards) > 0 {
 		if p.Firstfaceup >= len(p.Cards) {
@@ -83,12 +91,16 @@ func (p *Pile) ChangeFirstFaceUp() {
 	}
 }
 
-// DoMove  Does the actual moving of cards from one Pile to another.
+// DoMove moves cards or focus as described by DoMove.
+// It accepts parameters to *Pile, index int.
+// It returns no value.
 func (p *Pile) DoMove(to *Pile, index int) {
 	p.MoveTo(to, index)
 }
 
-// MoveTo transfers the suffix beginning at index to another pile.
+// MoveTo moves cards or focus as described by MoveTo.
+// It accepts parameters to *Pile, index int.
+// It returns bool.
 func (p *Pile) MoveTo(to *Pile, index int) bool {
 	if to == nil || to == p || index < 0 || index >= len(p.Cards) {
 		return false
@@ -114,8 +126,9 @@ func (p *Pile) MoveTo(to *Pile, index int) bool {
 	return true
 }
 
-// MoveStart converts a requested card count into the source index.
-// A non-positive count means the visible suffix beginning at Firstfaceup.
+// MoveStart moves cards or focus as described by MoveStart.
+// It accepts parameters count int.
+// It returns (int, bool).
 func (p *Pile) MoveStart(count int) (int, bool) {
 	if len(p.Cards) == 0 {
 		return 0, false

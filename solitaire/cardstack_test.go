@@ -8,6 +8,9 @@ import (
 	"github.com/tmasterson/cardgames/generic"
 )
 
+// CheckMove checks whether move is valid.
+// It accepts parameters to *Pile, index int.
+// It returns bool.
 func (p *Pile) CheckMove(to *Pile, index int) bool {
 	if to == nil || index < 0 || index >= len(p.Cards) || len(p.Cards) == 0 || p.Ptype == Foundation {
 		return false
@@ -29,6 +32,9 @@ func (p *Pile) CheckMove(to *Pile, index int) bool {
 	}
 }
 
+// TestAdd tests Add.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestAdd(t *testing.T) {
 	var p1 Pile
 	c1 := make([]generic.Card, 3)
@@ -63,6 +69,9 @@ func TestAdd(t *testing.T) {
 	}
 }
 
+// TestReduce tests Reduce.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestReduce(t *testing.T) {
 	var p1 Pile
 	c1 := make([]generic.Card, 5)
@@ -87,6 +96,9 @@ func TestReduce(t *testing.T) {
 	}
 }
 
+// TestChangeFirstFaceUp tests ChangeFirstFaceUp.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestChangeFirstFaceUp(t *testing.T) {
 	var p1 Pile
 	p1.ChangeFirstFaceUp()
@@ -119,6 +131,9 @@ func TestChangeFirstFaceUp(t *testing.T) {
 	}
 }
 
+// TestCheckMove tests CheckMove.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestCheckMove(t *testing.T) {
 	var p1, p2 Pile
 	if p1.CheckMove(&p2, 0) {
@@ -176,6 +191,9 @@ func TestCheckMove(t *testing.T) {
 	}
 }
 
+// TestDoMove tests DoMove.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestDoMove(t *testing.T) {
 	var p1, p2 Pile
 	p1.Cards = append(p1.Cards, generic.NewCard("j", "S", "black", 11, 16, true))
@@ -203,6 +221,9 @@ func TestDoMove(t *testing.T) {
 	}
 }
 
+// TestMoveToRevealsNextCard tests MoveToRevealsNextCard.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestMoveToRevealsNextCard(t *testing.T) {
 	source := Pile{
 		Stack: generic.Stack{Cards: []generic.Card{
@@ -225,6 +246,9 @@ func TestMoveToRevealsNextCard(t *testing.T) {
 	}
 }
 
+// TestMoveStart tests MoveStart.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestMoveStart(t *testing.T) {
 	pile := Pile{
 		Stack:       generic.Stack{Cards: make([]generic.Card, 4)},
@@ -248,6 +272,9 @@ func TestMoveStart(t *testing.T) {
 	}
 }
 
+// TestApplyMove tests ApplyMove.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestApplyMove(t *testing.T) {
 	piles := []Pile{
 		{

@@ -1,29 +1,25 @@
 // Copyright (C) 2026 Tom Masterson
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// This version allows a user to play the game klondike
-// It uses the ncurses tcell created by Garrett D'Amore which can be gotten by
-// go get -u github.com/gdamore/tcell
-//
-// This is the 3 pass version of klondike in which you can go through the deck 3 times.
+// This command provides a curses-style terminal interface for Klondike using
+// tcell. It supports both the one-card and three-card waste variants.
 package main
 
 import (
 	"errors"
 	"flag"
 	"fmt"
-	//"log"
 	"os"
 	"strings"
 	"unicode"
 
 	"github.com/gdamore/tcell"
-	"github.com/mattn/go-runewidth"
+	"github.com/tmasterson/cardgames/generic"
 	"github.com/tmasterson/cardgames/solitaire"
+	"github.com/tmasterson/cardgames/terminalui"
 )
 
-// Box defines the coordinates of a box and the area where cards will
-// be printed on the single card groups i.e waste and aces.
+// box defines the coordinates of a board area and its card display position.
 type box struct {
 	title                     string
 	leftX, rightX, topY, botY int
@@ -37,65 +33,147 @@ type screenLayout struct {
 	tableau     box
 }
 
-// Print a string in a given area of the screen in a given style
-// s: The screen variable
-// x, y: Cooridinates of the left end of the string.
-// style: The string style.
-// str: The string to be printed.
+type uiState struct {
+	focus    int
+	selected int
+	count    int
+	message  string
+	help     bool
+	confirm  bool
+	restart  bool
+	quit     bool
+}
+
+// newUIState performs the new uistate operation.
+// It accepts no input parameters.
+// It returns uiState.
+func newUIState() uiState {
+	return uiState{
+		focus:    0,
+		selected: -1,
+		message:  "Select a pile with Enter or move focus with arrows/hjkl.",
+	}
+}
+
+// pileLabel performs the pile label operation.
+// It accepts parameters index int.
+// It returns string.
+func pileLabel(index int) string {
+	switch {
+	case index >= 0 && index < tableauCount:
+		return fmt.Sprintf("Tableau %d", index+1)
+	case index == wastePile:
+		return "Waste"
+	case index == firstFoundation:
+		return "Foundation Spades"
+	case index == firstFoundation+1:
+		return "Foundation Hearts"
+	case index == firstFoundation+2:
+		return "Foundation Diamonds"
+	case index == firstFoundation+3:
+		return "Foundation Clubs"
+	default:
+		return "Unknown pile"
+	}
+}
+
+// focusOrder performs the focus order operation.
+// It accepts no input parameters.
+// It returns []int.
+func focusOrder() []int {
+	order := []int{wastePile, firstFoundation, firstFoundation + 1, firstFoundation + 2, firstFoundation + 3}
+	for i := 0; i < tableauCount; i++ {
+		order = append(order, i)
+	}
+	return order
+}
+
+// moveFocus performs the move focus operation.
+// It accepts parameters step int.
+// It returns no value.
+func (ui *uiState) moveFocus(step int) {
+	ui.focus, ui.message = terminalui.MoveFocus(ui.focus, step, focusOrder(), pileLabel)
+}
+
+// cardDescription performs the card description operation.
+// It accepts parameters card generic.Card.
+// It returns string.
+func cardDescription(card generic.Card) string {
+	if !card.Faceup {
+		return "face-down card"
+	}
+	return card.Rank + card.Suit
+}
+
+// selectedDescription performs the selected description operation.
+// It accepts parameters stacks []solitaire.Pile, index, count int.
+// It returns string.
+func selectedDescription(stacks []solitaire.Pile, index, count int) string {
+	if index < 0 || index >= len(stacks) || len(stacks[index].Cards) == 0 {
+		return "none"
+	}
+	pile := stacks[index]
+	start := pile.Firstfaceup
+	if count > 0 {
+		start = len(pile.Cards) - count
+	}
+	if start < 0 {
+		start = 0
+	}
+	descriptions := make([]string, 0, len(pile.Cards)-start)
+	for _, card := range pile.Cards[start:] {
+		descriptions = append(descriptions, cardDescription(card))
+	}
+	if len(descriptions) > 6 {
+		descriptions = append(descriptions[:6], "...")
+	}
+	return fmt.Sprintf("%s (%d cards): %s", pileLabel(index), len(pile.Cards)-start, strings.Join(descriptions, " "))
+}
+
+// clearLine performs the clear line operation.
+// It accepts parameters s tcell.Screen, y int, style tcell.Style.
+// It returns no value.
+func clearLine(s tcell.Screen, y int, style tcell.Style) {
+	terminalui.ClearLine(s, y, style)
+}
+
+// putLine performs the put line operation.
+// It accepts parameters s tcell.Screen, y int, style tcell.Style, text string.
+// It returns no value.
+func putLine(s tcell.Screen, y int, style tcell.Style, text string) {
+	terminalui.PutLine(s, y, style, text)
+}
+
+// cardStyle performs the card style operation.
+// It accepts parameters base tcell.Style, card generic.Card, selected, focused bool.
+// It returns tcell.Style.
+func cardStyle(base tcell.Style, card generic.Card, selected, focused bool) tcell.Style {
+	return terminalui.CardStyle(base, card, selected, focused)
+}
+
+// putString performs the put string operation.
+// It accepts parameters s tcell.Screen, x, y int, style tcell.Style, str string.
+// It returns no value.
 func putString(s tcell.Screen, x, y int, style tcell.Style, str string) {
-	for _, c := range str {
-		w := runewidth.RuneWidth(c)
-		s.SetContent(x, y, c, nil, style)
-		x += w
-	}
+	terminalui.PutString(s, x, y, style, str)
 }
 
-// Makebox draws a box on the screen.
-// s: The screen variable
-// title: A string that defines a title for the box.  Can be blank or null
-// leftX, topY, rightX, botY: The coordinates for the corners of the box
-// style: The style for the box
-//
-// If this were to be made more generic it should be set so that you can do it without borders.
+// makeBox performs the make box operation.
+// It accepts parameters s tcell.Screen, title string, leftX, topY, rightX, botY int, style tcell.Style.
+// It returns (box, error).
 func makeBox(s tcell.Screen, title string, leftX, topY, rightX, botY int, style tcell.Style) (box, error) {
-	center := (rightX - leftX) / 2
-	var b box
-	if len(title) > rightX-leftX-2 {
-		return b, fmt.Errorf("title length %d must not exceed right-left-2 %d", len(title), rightX-leftX-2)
+	uiBox, err := terminalui.MakeBox(s, title, leftX, topY, rightX, botY, style)
+	if err != nil {
+		return box{}, err
 	}
-	b.title = title
-	b.leftX = leftX
-	b.topY = topY
-	b.rightX = rightX
-	b.botY = botY
-	b.cardArea = b.leftX + center - 1
-	b.style = style
-	// draw the box
-	for col := b.leftX; col <= b.rightX; col++ {
-		s.SetContent(col, b.topY, tcell.RuneHLine, nil, b.style)
-		s.SetContent(col, b.botY, tcell.RuneHLine, nil, b.style)
-	}
-	for row := b.topY; row <= b.botY; row++ {
-		s.SetContent(b.leftX, row, tcell.RuneVLine, nil, b.style)
-		s.SetContent(b.rightX, row, tcell.RuneVLine, nil, b.style)
-	}
-	s.SetContent(b.leftX, b.topY, tcell.RuneULCorner, nil, style)
-	s.SetContent(b.leftX, b.botY, tcell.RuneLLCorner, nil, style)
-	s.SetContent(b.rightX, b.topY, tcell.RuneURCorner, nil, style)
-	s.SetContent(b.rightX, b.botY, tcell.RuneLRCorner, nil, style)
-	titlepos := b.leftX + center - len(title)/2
-	if titlepos == b.leftX {
-		titlepos++
-	}
-	putString(s, titlepos, b.topY, style, title)
-	return b, nil
+	return box{title: uiBox.Title, leftX: uiBox.LeftX, topY: uiBox.TopY,
+		rightX: uiBox.RightX, botY: uiBox.BotY, cardArea: uiBox.CardArea,
+		style: uiBox.Style}, nil
 }
 
-// DrawScreen draws the screen putting all the boxes in place
-// s: The screen variable
-// style: The style for the screen
-//
-// Returns: Returns an error if one occurs otherwise nil
+// drawScreen performs the draw screen operation.
+// It accepts parameters s tcell.Screen, style tcell.Style, variant int.
+// It returns (screenLayout, error).
 func drawScreen(s tcell.Screen, style tcell.Style, variant int) (screenLayout, error) {
 	var layout screenLayout
 	w, h := s.Size()
@@ -131,11 +209,11 @@ func drawScreen(s tcell.Screen, style tcell.Style, variant int) (screenLayout, e
 	putString(s, (w-x)/2-3, y, style, "Moves:")
 	y++
 	instructions := []string{
-		"All moves are a two character instruction.",
-		"AG will move from stack 1 to stack 7.",
-		"wA will move from waste to stack 1.",
-		"w<Enter will move from waste to an ace stack.",
-		"A<enter will move from stack 1 to an ace stack.",
+		"Arrows/hjkl: move focus",
+		"Enter: select or move",
+		"Esc: clear selection",
+		"Space: deal, M: auto-foundation",
+		"?: help, Q: quit",
 	}
 	for _, instruction := range instructions {
 		putString(s, x, y, style, instruction)
@@ -144,47 +222,158 @@ func drawScreen(s tcell.Screen, style tcell.Style, variant int) (screenLayout, e
 	return layout, nil
 }
 
-// ShowStack prints the face up cards in each stack
-// s: Screen variable
-// stacks: A slice containing all the stacks or Piles of cards
-// style: The style for the cards
-func showStacks(s tcell.Screen, stacks []solitaire.Pile, layout screenLayout, style tcell.Style) {
+// showCard performs the show card operation.
+// It accepts parameters s tcell.Screen, x, y int, card generic.Card, style tcell.Style, marker string, selected, focused bool.
+// It returns no value.
+func showCard(s tcell.Screen, x, y int, card generic.Card, style tcell.Style, marker string, selected, focused bool) {
+	terminalui.ShowCard(s, x, y, card, style, marker, selected, focused)
+}
+
+// focusPosition performs the focus position operation.
+// It accepts parameters stacks []solitaire.Pile, layout screenLayout, focus int.
+// It returns (int, int).
+func focusPosition(stacks []solitaire.Pile, layout screenLayout, focus int) (int, int) {
+	pile := stacks[focus]
+	switch pile.Ptype {
+	case solitaire.Tableau:
+		y := layout.tableau.topY + 1
+		if len(pile.Cards) > 0 {
+			y += pile.Firstfaceup
+		}
+		return layout.tableau.leftX + focus*3 + 1, y
+	case solitaire.Waste:
+		return layout.waste.cardArea - 1, layout.waste.topY + 1
+	case solitaire.Foundation:
+		area := layout.foundations[focus-firstFoundation]
+		return area.cardArea - 1, area.topY + 1
+	default:
+		return 0, 0
+	}
+}
+
+// showStacks performs the show stacks operation.
+// It accepts parameters s tcell.Screen, stacks []solitaire.Pile, layout screenLayout, style tcell.Style, ui uiState.
+// It returns no value.
+func showStacks(s tcell.Screen, stacks []solitaire.Pile, layout screenLayout, style tcell.Style, ui uiState) {
 	for i, pile := range stacks {
+		focused := i == ui.focus
+		selected := i == ui.selected
 		switch pile.Ptype {
 		case solitaire.Tableau:
-			k := 1
-			for _, card := range pile.Cards {
-				if card.Faceup {
-					putString(s, layout.tableau.leftX+i*3+2, layout.tableau.topY+k, style, card.Rank+card.Suit)
-					k++
+			x := layout.tableau.leftX + i*3 + 1
+			maxRows := layout.tableau.botY - layout.tableau.topY - 1
+			if len(pile.Cards) == 0 {
+				marker := " "
+				if selected {
+					marker = "*"
+				} else if focused {
+					marker = ">"
 				}
+				putString(s, x, layout.tableau.topY+1, style, marker+"--")
+				continue
 			}
-			for layout.tableau.topY+k < layout.tableau.botY-1 {
-				putString(s, layout.tableau.leftX+i*3+2, layout.tableau.topY+k, style, "  ")
-				k++
+			for k, card := range pile.Cards {
+				if k >= maxRows {
+					putString(s, x, layout.tableau.topY+maxRows, style, "..")
+					break
+				}
+				marker := " "
+				if selected {
+					marker = "*"
+				} else if focused && k == pile.Firstfaceup {
+					marker = ">"
+				}
+				showCard(s, x, layout.tableau.topY+k+1, card, style, marker, selected && (ui.count <= 0 || k >= len(pile.Cards)-ui.count), focused)
 			}
 		case solitaire.Waste:
 			if len(pile.Cards) > 0 {
 				card := pile.Cards[pile.Firstfaceup]
-				putString(s, layout.waste.cardArea, layout.waste.topY+1, style, card.Rank+card.Suit)
+				marker := " "
+				if selected {
+					marker = "*"
+				} else if focused {
+					marker = ">"
+				}
+				showCard(s, layout.waste.cardArea-1, layout.waste.topY+1, card, style, marker, selected, focused)
 			} else {
-				putString(s, layout.waste.cardArea, layout.waste.topY+1, style, "  ")
+				marker := " "
+				if selected {
+					marker = "*"
+				} else if focused {
+					marker = ">"
+				}
+				putString(s, layout.waste.cardArea-1, layout.waste.topY+1, style, marker+"--")
 			}
 		case solitaire.Foundation:
+			area := layout.foundations[i-firstFoundation]
 			if len(pile.Cards) > 0 {
 				card := pile.Cards[len(pile.Cards)-1]
 				if foundation := foundationForSuit(card.Suit); foundation >= firstFoundation {
-					area := layout.foundations[foundation-firstFoundation]
-					putString(s, area.cardArea, area.topY+1, style, card.Rank+card.Suit)
+					marker := " "
+					if selected {
+						marker = "*"
+					} else if focused {
+						marker = ">"
+					}
+					showCard(s, area.cardArea-1, area.topY+1, card, style, marker, selected, focused)
 				}
+			} else {
+				marker := " "
+				if selected {
+					marker = "*"
+				} else if focused {
+					marker = ">"
+				}
+				putString(s, area.cardArea-1, area.topY+1, style, marker+"--")
 			}
 		}
 	}
 }
 
-// parseKey translates a key event into a move action.
-//
-// stacks is used to determine the destination foundation for Enter.
+// renderStatus performs the render status operation.
+// It accepts parameters s tcell.Screen, g *game, ui uiState, style tcell.Style.
+// It returns no value.
+func renderStatus(s tcell.Screen, g *game, ui uiState, style tcell.Style) {
+	_, h := s.Size()
+	if ui.help {
+		putLine(s, h-3, style, "HELP: Arrows/hjkl move focus. Enter selects or moves. Esc clears. Space deals. M auto-foundation.")
+		putLine(s, h-2, style, "Legacy A-G/W shortcuts remain available. Digits choose a card count. N restarts. ? closes help.")
+		putLine(s, h-1, style, "Q quits.")
+		return
+	}
+	selected := selectedDescription(g.stacks, ui.selected, ui.count)
+	putLine(s, h-3, style, fmt.Sprintf("Pass %02d | Waste %02d | Deck %02d", g.move.pass, len(g.stacks[wastePile].Cards), len(g.deck.Cards)-g.deck.LastDealt))
+	putLine(s, h-2, style, fmt.Sprintf("FOCUS: %s | SELECTED: %s", pileLabel(ui.focus), selected))
+	putLine(s, h-1, style, ui.message+" | Arrows/hjkl Move  Enter Select  Esc Clear  N New  ? Help  Q Quit")
+}
+
+// renderFrame performs the render frame operation.
+// It accepts parameters s tcell.Screen, style tcell.Style, variant int, g *game, ui uiState.
+// It returns (screenLayout, error).
+func renderFrame(s tcell.Screen, style tcell.Style, variant int, g *game, ui uiState) (screenLayout, error) {
+	s.Clear()
+	layout, err := drawScreen(s, style, variant)
+	if err != nil {
+		return layout, err
+	}
+	showStacks(s, g.stacks, layout, style, ui)
+	cursorX, cursorY := focusPosition(g.stacks, layout, ui.focus)
+	s.ShowCursor(cursorX, cursorY)
+	renderStatus(s, g, ui, style)
+	s.Show()
+	return layout, nil
+}
+
+// renderTooSmall performs the render too small operation.
+// It accepts parameters s tcell.Screen, style tcell.Style, err error.
+// It returns no value.
+func renderTooSmall(s tcell.Screen, style tcell.Style, err error) {
+	terminalui.RenderTooSmall(s, style, err)
+}
+
+// parseKey performs the parse key operation.
+// It accepts parameters ev *tcell.EventKey, stacks []solitaire.Pile, cm move.
+// It returns move.
 func parseKey(ev *tcell.EventKey, stacks []solitaire.Pile, cm move) move {
 	ret := move{from: -1, to: -1, pass: cm.pass}
 	switch ev.Key() {
@@ -225,62 +414,245 @@ func parseKey(ev *tcell.EventKey, stacks []solitaire.Pile, cm move) move {
 	return ret
 }
 
+// handleKey performs the handle key operation.
+// It accepts parameters ev *tcell.EventKey.
+// It returns no value.
 func (g *game) handleKey(ev *tcell.EventKey) {
 	g.apply(parseKey(ev, g.stacks, g.move))
 }
 
-// PlayGame is the main function that handles all aspects of the game.
-//
-// s: Screnn variable.
-// style: The style for the screen.
+// handleUIKey performs the handle uikey operation.
+// It accepts parameters ev *tcell.EventKey, g *game, ui *uiState.
+// It returns no value.
+func handleUIKey(ev *tcell.EventKey, g *game, ui *uiState) {
+	debugLogger.Printf("input key=%v rune=%q modifiers=%v focus=%s selected=%s", ev.Key(), ev.Rune(), ev.Modifiers(), pileLabel(ui.focus), pileLabel(ui.selected))
+	if ui.confirm {
+		switch ev.Key() {
+		case tcell.KeyEscape:
+			ui.confirm = false
+			ui.message = "Quit cancelled."
+		case tcell.KeyRune:
+			if unicode.ToUpper(ev.Rune()) == 'Q' {
+				ui.quit = true
+			} else {
+				ui.confirm = false
+				ui.message = "Quit cancelled."
+			}
+		}
+		return
+	}
+	switch ev.Key() {
+	case tcell.KeyLeft, tcell.KeyUp:
+		ui.moveFocus(-1)
+		return
+	case tcell.KeyRight, tcell.KeyDown:
+		ui.moveFocus(1)
+		return
+	case tcell.KeyEscape:
+		ui.selected = -1
+		ui.count = 0
+		ui.message = "Selection cleared."
+		return
+	case tcell.KeyEnter:
+		if ui.selected < 0 {
+			if ui.focus > wastePile || len(g.stacks[ui.focus].Cards) == 0 {
+				ui.message = fmt.Sprintf("%s cannot be selected as a source.", pileLabel(ui.focus))
+				return
+			}
+			ui.selected = ui.focus
+			ui.message = fmt.Sprintf("Selected %s. Choose a destination.", pileLabel(ui.selected))
+			return
+		}
+		if ui.selected == ui.focus {
+			ui.selected = -1
+			ui.count = 0
+			ui.message = "Selection cleared."
+			return
+		}
+		moved := g.apply(move{from: ui.selected, to: ui.focus, count: ui.count})
+		if moved {
+			ui.message = fmt.Sprintf("Moved cards from %s to %s.", pileLabel(ui.selected), pileLabel(ui.focus))
+			ui.selected = -1
+			ui.count = 0
+		} else {
+			ui.message = fmt.Sprintf("Invalid move from %s to %s.", pileLabel(ui.selected), pileLabel(ui.focus))
+		}
+		return
+	case tcell.KeyRune:
+		key := unicode.ToUpper(ev.Rune())
+		switch key {
+		case 'Q':
+			ui.confirm = true
+			ui.message = "Quit? Press Q again to quit or Esc to continue."
+		case 'N':
+			ui.restart = true
+		case '?':
+			ui.help = !ui.help
+		case ' ':
+			if g.apply(move{deal: true}) {
+				ui.message = "Dealt to the waste."
+			}
+		case 'M':
+			g.apply(move{autoFoundation: true})
+			ui.message = "Moved available cards to foundations."
+		case 'H', 'K':
+			ui.moveFocus(-1)
+		case 'J', 'L':
+			ui.moveFocus(1)
+		case 'A', 'B', 'C', 'D', 'E', 'F', 'G':
+			index := int(key - 'A')
+			if ui.selected < 0 {
+				ui.focus = index
+				ui.message = fmt.Sprintf("Focus: %s.", pileLabel(index))
+			} else {
+				moved := g.apply(move{from: ui.selected, to: index, count: ui.count})
+				if moved {
+					ui.message = fmt.Sprintf("Moved cards from %s to %s.", pileLabel(ui.selected), pileLabel(index))
+					ui.selected = -1
+					ui.count = 0
+				} else {
+					ui.message = fmt.Sprintf("Invalid move from %s to %s.", pileLabel(ui.selected), pileLabel(index))
+				}
+			}
+
+		case 'W':
+			if ui.selected < 0 {
+				ui.focus = wastePile
+				ui.message = "Focus: Waste."
+			} else {
+				moved := g.apply(move{from: ui.selected, to: wastePile, count: ui.count})
+				if moved {
+					ui.message = fmt.Sprintf("Moved cards from %s to Waste.", pileLabel(ui.selected))
+					ui.selected = -1
+					ui.count = 0
+				} else {
+					ui.message = fmt.Sprintf("Invalid move from %s to Waste.", pileLabel(ui.selected))
+				}
+			}
+		case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+			ui.count = ui.count*10 + int(key-'0')
+			if ui.count > 12 {
+				ui.count = 0
+				ui.message = "Card count cleared."
+			} else {
+				ui.message = fmt.Sprintf("Selected card count: %d.", ui.count)
+			}
+		}
+	}
+}
+
+// showEndScreen performs the show end screen operation.
+// It accepts parameters s tcell.Screen, style tcell.Style, message string.
+// It returns no value.
+func showEndScreen(s tcell.Screen, style tcell.Style, message string) {
+	s.Clear()
+	_, h := s.Size()
+	putLine(s, h/2-1, style, message)
+	putLine(s, h/2+1, style, "Press Enter, Esc, or Q to return.")
+	s.Show()
+	for {
+		ev := s.PollEvent()
+		if key, ok := ev.(*tcell.EventKey); ok {
+			switch key.Key() {
+			case tcell.KeyEnter, tcell.KeyEscape:
+				return
+			case tcell.KeyRune:
+				if unicode.ToUpper(key.Rune()) == 'Q' {
+					return
+				}
+			}
+		}
+	}
+}
+
+// gameWon performs the game won operation.
+// It accepts parameters g *game.
+// It returns bool.
+func gameWon(g *game) bool {
+	total := 0
+	for i := firstFoundation; i < firstFoundation+foundationCount; i++ {
+		total += len(g.stacks[i].Cards)
+	}
+	return total == 52
+}
+
+// playGame performs the play game operation.
+// It accepts parameters s tcell.Screen, style tcell.Style, variant int, layout screenLayout.
+// It returns int.
 func playGame(s tcell.Screen, style tcell.Style, variant int, layout screenLayout) int {
 	g := newGame(variant)
-	w, h := s.Size()
-	putString(s, 0, h-1, style, strings.Repeat(" ", w-1))
-	s.Show()
+	ui := newUIState()
+	debugLogger.Printf("game started variant=%d waste-size=%d max-passes=%d", variant, g.config.wasteSize, g.config.maxPasses)
 	for g.move.pass < g.config.maxPasses {
-		showStacks(s, g.stacks, layout, style)
-		putString(s, 0, h-1, style, fmt.Sprintf("Pass# %02d, Waste# %02d, Deck# %02d", g.move.pass, len(g.stacks[wastePile].Cards), len(g.deck.Cards)-g.deck.LastDealt))
-		s.Show()
+		var err error
+		layout, err = renderFrame(s, style, variant, g, ui)
+		if err != nil {
+			debugLogger.Printf("render error: %v", err)
+			renderTooSmall(s, style, err)
+		}
 		ev := s.PollEvent()
 		switch ev := ev.(type) {
 		case *tcell.EventKey:
 			if ev.Key() == tcell.KeyCtrlL {
 				s.Sync()
 			} else {
-				g.handleKey(ev)
+				handleUIKey(ev, g, &ui)
 			}
+		case *tcell.EventResize:
+			width, height := s.Size()
+			debugLogger.Printf("screen resized width=%d height=%d", width, height)
+			s.Sync()
 		}
-		total := 0
-		for i := firstFoundation; i < firstFoundation+foundationCount; i++ {
-			total += len(g.stacks[i].Cards)
+		if ui.restart {
+			debugLogger.Printf("new game requested")
+			g = newGame(variant)
+			ui = newUIState()
+			continue
 		}
-		if total == 52 { // if all cards are in aces stacks we are done
+		if ui.quit {
+			debugLogger.Printf("game quit pass=%d", g.move.pass)
+			showEndScreen(s, style, "Game ended.")
+			return g.move.pass
+		}
+		if gameWon(g) {
+			debugLogger.Printf("game won")
+			showEndScreen(s, style, "Congratulations, you won!")
 			return -1
 		}
 	}
+	debugLogger.Printf("game ended after max passes=%d", g.move.pass)
+	showEndScreen(s, style, "No more passes remain.")
 	return g.move.pass
 }
 
+// main runs the Klondike terminal application.
+// It accepts no input parameters.
+// It returns no value.
 func main() {
-	//if err != nil {
-	//		log.Fatal("Error opening error log.\n")
-	//}
-	//defer f.Close()
 	numptr := flag.Int("v", 3, "Variant of klondike 1 or 3")
+	logPath := flag.String("log", "", "append debug logging to FILE")
 	flag.Parse()
 	variant := *numptr
 	if variant != 1 && variant != 3 {
 		fmt.Fprintf(os.Stderr, "Variant must be 1 or 3\n")
 		os.Exit(1)
 	}
+	closeLog, err := configureLogging(*logPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Unable to open log file: %v\n", err)
+		os.Exit(1)
+	}
+	defer closeLog()
+	debugLogger.Printf("starting Klondike variant=%d log=%q", variant, *logPath)
 	tcell.SetEncodingFallback(tcell.EncodingFallbackASCII)
 	s, e := tcell.NewScreen()
 	if e != nil {
+		debugLogger.Printf("screen creation failed: %v", e)
 		fmt.Fprintf(os.Stderr, "%v\n", e)
 		os.Exit(1)
 	}
 	if e = s.Init(); e != nil {
+		debugLogger.Printf("screen initialization failed: %v", e)
 		fmt.Fprintf(os.Stderr, "%v\n", e)
 		os.Exit(1)
 	}
@@ -291,6 +663,7 @@ func main() {
 	s.HideCursor()
 	layout, err := drawScreen(s, tcell.StyleDefault, variant)
 	if err != nil {
+		debugLogger.Printf("initial screen layout failed: %v", err)
 		s.Fini()
 		fmt.Println(err)
 		os.Exit(1)
@@ -298,8 +671,10 @@ func main() {
 	st := playGame(s, tcell.StyleDefault, variant, layout)
 	s.Fini()
 	if st == -1 {
+		debugLogger.Printf("process finished with win status")
 		fmt.Println("Congratulations you won!")
 	} else {
+		debugLogger.Printf("process finished with status=%d", st)
 		fmt.Println("You either quit or lost. Better luck next time.")
 	}
 }

@@ -3,6 +3,10 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell"
@@ -10,6 +14,9 @@ import (
 	"github.com/tmasterson/cardgames/solitaire"
 )
 
+// mkTestScreen performs the mk test screen operation.
+// It accepts parameters t *testing.T, charset string.
+// It returns tcell.SimulationScreen.
 func mkTestScreen(t *testing.T, charset string) tcell.SimulationScreen {
 	s := tcell.NewSimulationScreen(charset)
 	if s == nil {
@@ -21,6 +28,9 @@ func mkTestScreen(t *testing.T, charset string) tcell.SimulationScreen {
 	return s
 }
 
+// TestPutString tests PutString.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestPutString(t *testing.T) {
 	s := mkTestScreen(t, "")
 	defer s.Fini()
@@ -30,6 +40,7 @@ func TestPutString(t *testing.T) {
 	if len(txt) != x*y {
 		t.Errorf("Incorrect size of content: should be %d but was %d", x*y, len(txt))
 	}
+
 	var txt2 []byte
 	for i := 81; i < 85; i++ {
 		txt2 = append(txt2, txt[i].Bytes[0])
@@ -39,6 +50,31 @@ func TestPutString(t *testing.T) {
 	}
 }
 
+// TestConfigureLogging tests ConfigureLogging.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestConfigureLogging(t *testing.T) {
+	path := t.TempDir() + "/debug.log"
+	closeLog, err := configureLogging(path)
+	if err != nil {
+		t.Fatalf("configureLogging failed: %v", err)
+	}
+	debugLogger.Print("test log entry")
+	if err := closeLog(); err != nil {
+		t.Fatalf("closing log failed: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading log failed: %v", err)
+	}
+	if !strings.Contains(string(data), "test log entry") {
+		t.Fatalf("log entry missing from file: %q", data)
+	}
+}
+
+// TestMakeBox tests MakeBox.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestMakeBox(t *testing.T) {
 	s := mkTestScreen(t, "")
 	defer s.Fini()
@@ -80,6 +116,9 @@ func TestMakeBox(t *testing.T) {
 	}
 }
 
+// TestDrawScreen tests DrawScreen.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestDrawScreen(t *testing.T) {
 	s := mkTestScreen(t, "")
 	defer s.Fini()
@@ -88,6 +127,7 @@ func TestDrawScreen(t *testing.T) {
 	if err == nil {
 		t.Errorf("Expected an error here")
 	}
+
 	s.SetSize(80, 25)
 	layout, err := drawScreen(s, tcell.StyleDefault, 3)
 	if err != nil {
@@ -98,6 +138,249 @@ func TestDrawScreen(t *testing.T) {
 	}
 }
 
+// TestUIFocusAndSelection tests UIFocusAndSelection.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestUIFocusAndSelection(t *testing.T) {
+	g := &game{
+		stacks: make([]solitaire.Pile, pileCount),
+		move:   move{from: -1, to: -1},
+	}
+	g.stacks[0].Ptype = solitaire.Tableau
+	g.stacks[0].Cards = []generic.Card{
+		generic.NewCard("Q", "H", "red", 12, 8, true),
+	}
+	g.stacks[1].Ptype = solitaire.Tableau
+	g.stacks[1].Cards = []generic.Card{
+		generic.NewCard("K", "S", "black", 13, 16, true),
+	}
+	ui := newUIState()
+	ui.focus = 0
+
+	handleUIKey(tcell.NewEventKey(tcell.KeyEnter, ' ', tcell.ModNone), g, &ui)
+	if ui.selected != 0 || !strings.Contains(ui.message, "Selected Tableau 1") {
+		t.Fatalf("selection was not announced: %+v", ui)
+	}
+	ui.focus = 1
+	handleUIKey(tcell.NewEventKey(tcell.KeyEnter, ' ', tcell.ModNone), g, &ui)
+	if ui.selected != -1 || len(g.stacks[0].Cards) != 0 || len(g.stacks[1].Cards) != 2 {
+		t.Fatalf("selection move failed: ui=%+v source=%d target=%d", ui, len(g.stacks[0].Cards), len(g.stacks[1].Cards))
+	}
+	if !strings.Contains(ui.message, "Moved cards from Tableau 1 to Tableau 2") {
+		t.Fatalf("successful move was not announced: %q", ui.message)
+	}
+}
+
+// TestUIInvalidMoveMessage tests UIInvalidMoveMessage.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestUIInvalidMoveMessage(t *testing.T) {
+	g := &game{
+		stacks: make([]solitaire.Pile, pileCount),
+		move:   move{from: -1, to: -1},
+	}
+	g.stacks[0].Ptype = solitaire.Tableau
+	g.stacks[0].Cards = []generic.Card{
+		generic.NewCard("2", "H", "red", 2, 8, true),
+	}
+	g.stacks[1].Ptype = solitaire.Tableau
+	g.stacks[1].Cards = []generic.Card{
+		generic.NewCard("K", "S", "black", 13, 16, true),
+	}
+	ui := newUIState()
+	ui.focus = 0
+	handleUIKey(tcell.NewEventKey(tcell.KeyEnter, ' ', tcell.ModNone), g, &ui)
+	ui.focus = 1
+	handleUIKey(tcell.NewEventKey(tcell.KeyEnter, ' ', tcell.ModNone), g, &ui)
+	if ui.selected != 0 || !strings.Contains(ui.message, "Invalid move from Tableau 1 to Tableau 2") {
+		t.Fatalf("invalid move was not retained and announced: ui=%+v", ui)
+	}
+}
+
+// TestUIKeyActionsAndEndScreen tests UIKeyActionsAndEndScreen.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestUIKeyActionsAndEndScreen(t *testing.T) {
+	g := newGameWithDeck(1, generic.NewDeck())
+	ui := newUIState()
+
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, '?', tcell.ModNone), g, &ui)
+	if !ui.help {
+		t.Fatal("help was not opened")
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, '?', tcell.ModNone), g, &ui)
+	if ui.help {
+		t.Fatal("help was not closed")
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, ' ', tcell.ModNone), g, &ui)
+	if len(g.stacks[wastePile].Cards) != 2 {
+		t.Fatalf("space did not deal one card: waste has %d cards", len(g.stacks[wastePile].Cards))
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, 'Q', tcell.ModNone), g, &ui)
+	if !ui.confirm || ui.quit {
+		t.Fatalf("quit confirmation state = %+v", ui)
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyEscape, 0, tcell.ModNone), g, &ui)
+	if ui.confirm || ui.quit {
+		t.Fatalf("quit cancellation state = %+v", ui)
+	}
+
+	s := mkTestScreen(t, "")
+	defer s.Fini()
+	s.SetSize(80, 25)
+	if err := s.PostEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone)); err != nil {
+		t.Fatalf("posting end-screen event failed: %v", err)
+	}
+	showEndScreen(s, tcell.StyleDefault, "finished")
+	contents, _, _ := s.GetContents()
+	var rendered strings.Builder
+	for _, cell := range contents {
+		rendered.WriteString(string(cell.Runes))
+	}
+	if !strings.Contains(rendered.String(), "finished") {
+		t.Fatal("end screen message was not rendered")
+	}
+}
+
+// TestRenderFrameIncludesAccessibleSelectionAndCardBacks tests RenderFrameIncludesAccessibleSelectionAndCardBacks.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestRenderFrameIncludesAccessibleSelectionAndCardBacks(t *testing.T) {
+	s := mkTestScreen(t, "")
+	defer s.Fini()
+	s.SetSize(80, 25)
+	g := &game{
+		stacks: make([]solitaire.Pile, pileCount),
+		move:   move{from: -1, to: -1},
+		deck:   generic.Deck{Cards: make([]generic.Card, 52)},
+	}
+
+	g.stacks[0] = solitaire.Pile{
+		Stack: generic.Stack{Cards: []generic.Card{
+			generic.NewCard("K", "S", "black", 13, 16, false),
+			generic.NewCard("Q", "H", "red", 12, 8, true),
+		}},
+		Firstfaceup: 1,
+		Ptype:       solitaire.Tableau,
+	}
+	ui := newUIState()
+	ui.focus = 0
+	ui.selected = 0
+	if _, err := renderFrame(s, tcell.StyleDefault, 3, g, ui); err != nil {
+		t.Fatalf("renderFrame failed: %v", err)
+	}
+	contents, _, _ := s.GetContents()
+	var rendered strings.Builder
+	for _, cell := range contents {
+		rendered.WriteString(string(cell.Runes))
+	}
+	text := rendered.String()
+	if !strings.Contains(text, "##") {
+		t.Fatal("face-down card was not rendered")
+	}
+	if !strings.Contains(text, "*##") {
+		t.Fatal("selected card marker was not rendered")
+	}
+	if !strings.Contains(text, "FOCUS: Tableau 1") || !strings.Contains(text, "SELECTED: Tableau 1") {
+		t.Fatalf("accessible selection status missing from screen: %q", text)
+	}
+	g.stacks[0].Cards = nil
+	ui.selected = -1
+	if _, err := renderFrame(s, tcell.StyleDefault, 3, g, ui); err != nil {
+		t.Fatalf("second renderFrame failed: %v", err)
+	}
+	contents, _, _ = s.GetContents()
+	rendered.Reset()
+	for _, cell := range contents {
+		rendered.WriteString(string(cell.Runes))
+	}
+	if strings.Contains(rendered.String(), "*##") || strings.Contains(rendered.String(), "QH") {
+		t.Fatal("stale card content remained after redraw")
+	}
+}
+
+// TestRenderFramePlacesFocusMarkerAtFaceUpGroup tests RenderFramePlacesFocusMarkerAtFaceUpGroup.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestRenderFramePlacesFocusMarkerAtFaceUpGroup(t *testing.T) {
+	s := mkTestScreen(t, "")
+	defer s.Fini()
+	s.SetSize(80, 25)
+	g := &game{
+		stacks: make([]solitaire.Pile, pileCount),
+		move:   move{from: -1, to: -1},
+		deck:   generic.Deck{Cards: make([]generic.Card, 52)},
+	}
+	g.stacks[0] = solitaire.Pile{
+		Stack: generic.Stack{Cards: []generic.Card{
+			generic.NewCard("K", "S", "black", 13, 16, false),
+			generic.NewCard("Q", "H", "red", 12, 8, true),
+			generic.NewCard("J", "C", "black", 11, 16, true),
+		}},
+		Firstfaceup: 1,
+		Ptype:       solitaire.Tableau,
+	}
+	ui := newUIState()
+	ui.focus = 0
+	if _, err := renderFrame(s, tcell.StyleDefault, 3, g, ui); err != nil {
+		t.Fatalf("renderFrame failed: %v", err)
+	}
+
+	contents, _, _ := s.GetContents()
+	var rendered strings.Builder
+	for _, cell := range contents {
+		rendered.WriteString(string(cell.Runes))
+	}
+	text := rendered.String()
+	if strings.Contains(text, ">##") {
+		t.Fatal("focus marker was placed on a face-down card")
+	}
+	if !strings.Contains(text, ">QH") {
+		t.Fatal("focus marker did not follow the face-up group")
+	}
+	if strings.Contains(text, ">JC") {
+		t.Fatal("focus marker was repeated across the face-up group")
+	}
+}
+
+// TestRenderFramePlacesCursorAtFocusMarker tests RenderFramePlacesCursorAtFocusMarker.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestRenderFramePlacesCursorAtFocusMarker(t *testing.T) {
+	s := mkTestScreen(t, "")
+	defer s.Fini()
+	s.SetSize(80, 25)
+	g := &game{
+		stacks: make([]solitaire.Pile, pileCount),
+		move:   move{from: -1, to: -1},
+		deck:   generic.Deck{Cards: make([]generic.Card, 52)},
+	}
+	g.stacks[0] = solitaire.Pile{
+		Stack: generic.Stack{Cards: []generic.Card{
+			generic.NewCard("K", "S", "black", 13, 16, false),
+			generic.NewCard("Q", "H", "red", 12, 8, true),
+		}},
+		Firstfaceup: 1,
+		Ptype:       solitaire.Tableau,
+	}
+	ui := newUIState()
+	ui.focus = 0
+	layout, err := renderFrame(s, tcell.StyleDefault, 3, g, ui)
+	if err != nil {
+		t.Fatalf("renderFrame failed: %v", err)
+	}
+
+	x, y, visible := s.GetCursor()
+	wantX := layout.tableau.leftX + 1
+	wantY := layout.tableau.topY + 2
+	if x != wantX || y != wantY || !visible {
+		t.Fatalf("cursor = (%d, %d, %v), want (%d, %d, true)", x, y, visible, wantX, wantY)
+	}
+}
+
+// TestFoundationForSuit tests FoundationForSuit.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestFoundationForSuit(t *testing.T) {
 	tests := map[string]int{
 		"S": firstFoundation,
@@ -113,6 +396,9 @@ func TestFoundationForSuit(t *testing.T) {
 	}
 }
 
+// TestNewGame tests NewGame.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestNewGame(t *testing.T) {
 	for _, variant := range []int{1, 3} {
 		g := newGame(variant)
@@ -140,6 +426,9 @@ func TestNewGame(t *testing.T) {
 	}
 }
 
+// TestConfigForVariant tests ConfigForVariant.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestConfigForVariant(t *testing.T) {
 	if got := configForVariant(1); got != (variantConfig{wasteSize: 1, maxPasses: 1}) {
 		t.Errorf("configForVariant(1) = %+v", got)
@@ -152,6 +441,102 @@ func TestConfigForVariant(t *testing.T) {
 	}
 }
 
+// TestNewGameWithDeckUsesDeterministicDeal tests NewGameWithDeckUsesDeterministicDeal.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestNewGameWithDeckUsesDeterministicDeal(t *testing.T) {
+	deck := generic.NewDeck()
+	g := newGameWithDeck(3, deck)
+
+	if g.deck.LastDealt != 31 {
+		t.Fatalf("deck position = %d, want 31", g.deck.LastDealt)
+	}
+	for i := 0; i < tableauCount; i++ {
+		if got, want := len(g.stacks[i].Cards), i+1; got != want {
+			t.Fatalf("tableau %d has %d cards, want %d", i, got, want)
+		}
+		if g.stacks[i].Firstfaceup != i {
+			t.Errorf("tableau %d first face-up index = %d, want %d", i, g.stacks[i].Firstfaceup, i)
+		}
+		for j, card := range g.stacks[i].Cards {
+			if card.Faceup != (j == i) {
+				t.Errorf("tableau %d card %d face-up = %t, want %t", i, j, card.Faceup, j == i)
+			}
+		}
+	}
+	if got := g.stacks[0].Cards[0]; got.Rank != "2" || got.Suit != "H" {
+		t.Errorf("first dealt card = %s%s, want 2H", got.Rank, got.Suit)
+	}
+	if got := g.stacks[wastePile].Cards; len(got) != 3 || !got[2].Faceup || got[0].Faceup || got[1].Faceup {
+		t.Errorf("deterministic waste deal is incorrect: %+v", got)
+	}
+}
+
+// TestCheckMoveRules tests CheckMoveRules.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestCheckMoveRules(t *testing.T) {
+	tableau := func(card generic.Card) *solitaire.Pile {
+		return &solitaire.Pile{Stack: generic.Stack{Cards: []generic.Card{card}}, Ptype: solitaire.Tableau}
+	}
+	foundation := func(cards ...generic.Card) *solitaire.Pile {
+		return &solitaire.Pile{Stack: generic.Stack{Cards: cards}, Ptype: solitaire.Foundation}
+	}
+	queen := generic.NewCard("Q", "H", "red", 12, 8, true)
+	king := generic.NewCard("K", "S", "black", 13, 16, true)
+	ace := generic.NewCard("A", "H", "red", 1, 8, true)
+
+	tests := []struct {
+		name     string
+		from, to *solitaire.Pile
+		index    int
+		want     bool
+	}{
+		{"alternating tableau", tableau(queen), tableau(king), 0, true},
+		{"same color tableau", tableau(queen), tableau(generic.NewCard("K", "D", "red", 13, 4, true)), 0, false},
+		{"king to empty tableau", tableau(king), &solitaire.Pile{Ptype: solitaire.Tableau}, 0, true},
+		{"face-down source", tableau(generic.NewCard("Q", "H", "red", 12, 8, false)), tableau(king), 0, false},
+		{"ace to empty foundation", tableau(ace), foundation(), 0, true},
+		{"two after ace", tableau(generic.NewCard("2", "H", "red", 2, 8, true)), foundation(ace), 0, true},
+		{"wrong foundation suit", tableau(generic.NewCard("2", "S", "black", 2, 16, true)), foundation(ace), 0, false},
+		{"invalid index", tableau(queen), tableau(king), 2, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := checkMove(test.from, test.to, test.index); got != test.want {
+				t.Errorf("checkMove() = %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
+// TestApplyMoveRejectsInvalidMovesWithoutMutation tests ApplyMoveRejectsInvalidMovesWithoutMutation.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestApplyMoveRejectsInvalidMovesWithoutMutation(t *testing.T) {
+	stacks := make([]solitaire.Pile, pileCount)
+	stacks[0] = solitaire.Pile{
+		Stack: generic.Stack{Cards: []generic.Card{generic.NewCard("2", "H", "red", 2, 8, true)}},
+		Ptype: solitaire.Tableau,
+	}
+	stacks[1] = solitaire.Pile{
+		Stack: generic.Stack{Cards: []generic.Card{generic.NewCard("K", "S", "black", 13, 16, true)}},
+		Ptype: solitaire.Tableau,
+	}
+	if applyMove(stacks, move{from: 0, to: 1, count: 1}) {
+		t.Fatal("invalid same-rank move was applied")
+	}
+	if len(stacks[0].Cards) != 1 || len(stacks[1].Cards) != 1 {
+		t.Fatalf("invalid move mutated piles: source=%d target=%d", len(stacks[0].Cards), len(stacks[1].Cards))
+	}
+	if applyMove(stacks, move{from: 0, to: 0, count: 1}) {
+		t.Fatal("self move was applied")
+	}
+}
+
+// TestGameApplyDeal tests GameApplyDeal.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestGameApplyDeal(t *testing.T) {
 	g := newGame(3)
 	initialDeckPosition := g.deck.LastDealt
@@ -173,6 +558,62 @@ func TestGameApplyDeal(t *testing.T) {
 	}
 }
 
+// TestGameApplyDealIncrementsPasses tests GameApplyDealIncrementsPasses.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestGameApplyDealIncrementsPasses(t *testing.T) {
+	for _, variant := range []int{1, 3} {
+		g := newGame(variant)
+		dealsPerPass := (len(g.deck.Cards) - g.deck.LastDealt) / variant
+
+		for pass := 0; pass < 3; pass++ {
+			for deal := 0; deal < dealsPerPass; deal++ {
+				g.apply(move{deal: true})
+			}
+			if g.move.pass != pass {
+				t.Fatalf("variant %d: pass after deck exhaustion = %d, want %d", variant, g.move.pass, pass)
+			}
+
+			g.apply(move{deal: true})
+			if g.move.pass != pass+1 {
+				t.Fatalf("variant %d: pass after recycling deck = %d, want %d", variant, g.move.pass, pass+1)
+			}
+		}
+	}
+}
+
+// TestDealToWasteVariantsAndPassHandling tests DealToWasteVariantsAndPassHandling.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestDealToWasteVariantsAndPassHandling(t *testing.T) {
+	for _, variant := range []int{1, 3} {
+		t.Run(fmt.Sprintf("variant-%d", variant), func(t *testing.T) {
+			deck := generic.NewDeck()
+			stacks := make([]solitaire.Pile, pileCount)
+			stacks[wastePile].Ptype = solitaire.Waste
+			stacks[wastePile].Cards = deck.Deal(variant, 1)
+			stacks[wastePile].Firstfaceup = variant - 1
+			pass := 0
+			for !deck.AllDealt {
+				pass = dealToWasteVariant(stacks, &deck, pass, variant)
+			}
+			if !deck.AllDealt {
+				t.Fatal("expected deck to be exhausted")
+			}
+			pass = dealToWasteVariant(stacks, &deck, pass, variant)
+			if pass != 1 || len(stacks[wastePile].Cards) != variant {
+				t.Fatalf("recycle = pass %d, waste %d cards; want pass 1 and %d cards", pass, len(stacks[wastePile].Cards), variant)
+			}
+			if stacks[wastePile].Firstfaceup != variant-1 || !stacks[wastePile].Cards[variant-1].Faceup {
+				t.Fatalf("new waste cards not exposed: first=%d cards=%+v", stacks[wastePile].Firstfaceup, stacks[wastePile].Cards)
+			}
+		})
+	}
+}
+
+// TestGameHandleKeyMove tests GameHandleKeyMove.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestGameHandleKeyMove(t *testing.T) {
 	g := &game{
 		variant: 3,
@@ -199,6 +640,9 @@ func TestGameHandleKeyMove(t *testing.T) {
 	}
 }
 
+// TestGameMoveAllToFoundations tests GameMoveAllToFoundations.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestGameMoveAllToFoundations(t *testing.T) {
 	g := &game{
 		stacks: make([]solitaire.Pile, pileCount),
@@ -239,6 +683,61 @@ func TestGameMoveAllToFoundations(t *testing.T) {
 	}
 }
 
+// TestGameApplyAutoFoundationAndWinCount tests GameApplyAutoFoundationAndWinCount.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestGameApplyAutoFoundationAndWinCount(t *testing.T) {
+	g := &game{stacks: make([]solitaire.Pile, pileCount), move: move{from: -1, to: -1}}
+	for i := firstFoundation; i < pileCount; i++ {
+		g.stacks[i].Ptype = solitaire.Foundation
+	}
+	g.stacks[0] = solitaire.Pile{
+		Stack:       generic.Stack{Cards: []generic.Card{generic.NewCard("A", "S", "black", 1, 16, true)}},
+		Firstfaceup: 0,
+		Ptype:       solitaire.Tableau,
+	}
+	g.stacks[1] = solitaire.Pile{
+		Stack:       generic.Stack{Cards: []generic.Card{generic.NewCard("2", "S", "black", 2, 16, true)}},
+		Firstfaceup: 0,
+		Ptype:       solitaire.Tableau,
+	}
+	g.stacks[wastePile] = solitaire.Pile{
+		Stack:       generic.Stack{Cards: []generic.Card{generic.NewCard("A", "H", "red", 1, 8, true)}},
+		Firstfaceup: 0,
+		Ptype:       solitaire.Waste,
+	}
+	if !g.apply(move{autoFoundation: true}) {
+		t.Fatal("auto-foundation action was not acknowledged")
+	}
+	if len(g.stacks[firstFoundation].Cards) != 2 || len(g.stacks[firstFoundation+1].Cards) != 1 {
+		t.Fatalf("foundations after auto-move: spades=%d hearts=%d", len(g.stacks[firstFoundation].Cards), len(g.stacks[firstFoundation+1].Cards))
+	}
+	if len(g.stacks[0].Cards) != 0 || len(g.stacks[1].Cards) != 0 {
+		t.Fatalf("tableau still has cards after auto-foundation: %d, %d", len(g.stacks[0].Cards), len(g.stacks[1].Cards))
+	}
+}
+
+// TestGameWon tests GameWon.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestGameWon(t *testing.T) {
+	g := &game{stacks: make([]solitaire.Pile, pileCount)}
+	for i := firstFoundation; i < pileCount; i++ {
+		g.stacks[i].Ptype = solitaire.Foundation
+		g.stacks[i].Cards = make([]generic.Card, 13)
+	}
+	if !gameWon(g) {
+		t.Fatal("four complete foundations should be a win")
+	}
+	g.stacks[firstFoundation].Cards = g.stacks[firstFoundation].Cards[:12]
+	if gameWon(g) {
+		t.Fatal("incomplete foundations should not be a win")
+	}
+}
+
+// TestDealToWaste tests DealToWaste.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestDealToWaste(t *testing.T) {
 	deck := generic.NewDeck()
 	stacks := make([]solitaire.Pile, pileCount)
@@ -264,6 +763,9 @@ func TestDealToWaste(t *testing.T) {
 	}
 }
 
+// TestProcessKey tests ProcessKey.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestProcessKey(t *testing.T) {
 	stacks := make([]solitaire.Pile, pileCount)
 	stacks[0].Cards = append(stacks[0].Cards, generic.NewCard("Q", "S", "black", 12, 16, true))
@@ -344,6 +846,9 @@ func TestProcessKey(t *testing.T) {
 	}
 }
 
+// TestMoveCards tests MoveCards.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestMoveCards(t *testing.T) {
 	var cm2 move
 	stacks := make([]solitaire.Pile, 12)
@@ -366,6 +871,7 @@ func TestMoveCards(t *testing.T) {
 	if cm2 != cm {
 		t.Errorf("Expected %v but was %v", cm, cm2)
 	}
+
 	cm = move{from: 1, to: -1, pass: 0, count: 0}
 	cm2 = moveCards(stacks[:], cm)
 	if cm2 != cm {
@@ -406,5 +912,201 @@ func TestMoveCards(t *testing.T) {
 	cm2 = moveCards(stacks[:], cm)
 	if cm2.from != -1 || cm2.to != -1 || len(stacks[4].Cards) != 3 || len(stacks[6].Cards) != 2 {
 		t.Errorf("Expected -1, -1, 3, 2 but was %d, %d, %d, %d", cm2.from, cm2.to, len(stacks[4].Cards), len(stacks[6].Cards))
+	}
+}
+
+// screenText performs the screen text operation.
+// It accepts parameters s tcell.SimulationScreen.
+// It returns string.
+func screenText(s tcell.SimulationScreen) string {
+	contents, _, _ := s.GetContents()
+	var text strings.Builder
+	for _, cell := range contents {
+		text.WriteString(string(cell.Runes))
+	}
+	return text.String()
+}
+
+// TestFocusOrderAndMoveFocus tests FocusOrderAndMoveFocus.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestFocusOrderAndMoveFocus(t *testing.T) {
+	want := []int{wastePile, firstFoundation, firstFoundation + 1, firstFoundation + 2, firstFoundation + 3, 0, 1, 2, 3, 4, 5, 6}
+	if got := focusOrder(); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("focusOrder() = %v, want %v", got, want)
+	}
+	ui := newUIState()
+	ui.focus = wastePile
+	ui.moveFocus(-1)
+	if ui.focus != 6 || !strings.Contains(ui.message, "Tableau 7") {
+		t.Fatalf("backward focus = %+v", ui)
+	}
+	ui.moveFocus(1)
+	if ui.focus != wastePile || !strings.Contains(ui.message, "Waste") {
+		t.Fatalf("wrapped focus = %+v", ui)
+	}
+}
+
+// TestHandleUIKeyNavigationAndCommands tests HandleUIKeyNavigationAndCommands.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestHandleUIKeyNavigationAndCommands(t *testing.T) {
+	g := newGameWithDeck(1, generic.NewDeck())
+	ui := newUIState()
+	ui.focus = wastePile
+	keys := []tcell.EventKey{
+		*tcell.NewEventKey(tcell.KeyRight, 0, tcell.ModNone),
+		*tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone),
+		*tcell.NewEventKey(tcell.KeyRune, 'h', tcell.ModNone),
+		*tcell.NewEventKey(tcell.KeyRune, 'l', tcell.ModNone),
+		*tcell.NewEventKey(tcell.KeyRune, 'k', tcell.ModNone),
+	}
+	for i := range keys {
+		handleUIKey(&keys[i], g, &ui)
+	}
+	if ui.focus != firstFoundation {
+		t.Fatalf("navigation ended at %d, want %d", ui.focus, firstFoundation)
+	}
+	ui.focus = 0
+	handleUIKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone), g, &ui)
+	if ui.selected != 0 {
+		t.Fatalf("enter did not select tableau: %+v", ui)
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, '2', tcell.ModNone), g, &ui)
+	if ui.count != 2 {
+		t.Fatalf("count = %d, want 2", ui.count)
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyEscape, 0, tcell.ModNone), g, &ui)
+	if ui.selected != -1 || ui.count != 0 {
+		t.Fatalf("escape did not clear selection: %+v", ui)
+	}
+	ui.focus = firstFoundation
+	handleUIKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone), g, &ui)
+	if !strings.Contains(ui.message, "cannot be selected") {
+		t.Fatalf("empty foundation message = %q", ui.message)
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, 'N', tcell.ModNone), g, &ui)
+	if !ui.restart {
+		t.Fatal("N did not request restart")
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, 'Q', tcell.ModNone), g, &ui)
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, 'x', tcell.ModNone), g, &ui)
+	if ui.confirm || ui.quit {
+		t.Fatalf("invalid confirmation response = %+v", ui)
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, 'Q', tcell.ModNone), g, &ui)
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, 'Q', tcell.ModNone), g, &ui)
+	if !ui.quit {
+		t.Fatal("second Q did not confirm quit")
+	}
+}
+
+// TestHandleUIKeyRuneDestinationsAndHelp tests HandleUIKeyRuneDestinationsAndHelp.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestHandleUIKeyRuneDestinationsAndHelp(t *testing.T) {
+	g := &game{stacks: make([]solitaire.Pile, pileCount), move: move{from: -1, to: -1}}
+	g.stacks[0] = solitaire.Pile{Stack: generic.Stack{Cards: []generic.Card{generic.NewCard("Q", "H", "red", 12, 8, true)}}, Ptype: solitaire.Tableau}
+	g.stacks[1] = solitaire.Pile{Stack: generic.Stack{Cards: []generic.Card{generic.NewCard("K", "S", "black", 13, 16, true)}}, Ptype: solitaire.Tableau}
+	ui := newUIState()
+	ui.focus = 0
+	handleUIKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone), g, &ui)
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, 'B', tcell.ModNone), g, &ui)
+	if len(g.stacks[0].Cards) != 0 || len(g.stacks[1].Cards) != 2 {
+		t.Fatalf("rune destination did not move cards: %+v", g.stacks)
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, '?', tcell.ModNone), g, &ui)
+	if !ui.help {
+		t.Fatal("help did not open")
+	}
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, '?', tcell.ModNone), g, &ui)
+	if ui.help {
+		t.Fatal("help did not close")
+	}
+}
+
+// TestRenderingBranches tests RenderingBranches.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestRenderingBranches(t *testing.T) {
+	s := mkTestScreen(t, "")
+	defer s.Fini()
+	s.SetSize(80, 25)
+	layout, err := drawScreen(s, tcell.StyleDefault, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &game{stacks: make([]solitaire.Pile, pileCount), deck: generic.Deck{Cards: make([]generic.Card, 52)}}
+	for i := 0; i < tableauCount; i++ {
+		g.stacks[i].Ptype = solitaire.Tableau
+	}
+	g.stacks[wastePile].Ptype = solitaire.Waste
+	for i := firstFoundation; i < pileCount; i++ {
+		g.stacks[i].Ptype = solitaire.Foundation
+	}
+	g.stacks[0].Cards = []generic.Card{generic.NewCard("K", "S", "black", 13, 16, false), generic.NewCard("Q", "H", "red", 12, 8, true)}
+	g.stacks[0].Firstfaceup = 1
+	g.stacks[wastePile].Cards = []generic.Card{generic.NewCard("A", "C", "black", 1, 2, true)}
+	g.stacks[wastePile].Firstfaceup = 0
+	g.stacks[firstFoundation].Cards = []generic.Card{generic.NewCard("A", "S", "black", 1, 16, true)}
+	ui := newUIState()
+	ui.focus = wastePile
+	ui.selected = 0
+	showStacks(s, g.stacks, layout, tcell.StyleDefault, ui)
+	renderStatus(s, g, ui, tcell.StyleDefault)
+	s.Show()
+	if text := screenText(s); !strings.Contains(text, "##") || !strings.Contains(text, "*") || !strings.Contains(text, "FOCUS: Waste") {
+		t.Fatalf("rendered branches missing: %q", text)
+	}
+	ui.help = true
+	renderStatus(s, g, ui, tcell.StyleDefault)
+	s.Show()
+	if !strings.Contains(screenText(s), "HELP:") {
+		t.Fatal("help status missing")
+	}
+	renderTooSmall(s, tcell.StyleDefault, errors.New("too small"))
+	if !strings.Contains(screenText(s), "too small") {
+		t.Fatal("small-screen message missing")
+	}
+}
+
+// TestCheckMoveAndApplyMoveEdges tests CheckMoveAndApplyMoveEdges.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestCheckMoveAndApplyMoveEdges(t *testing.T) {
+	if checkMove(nil, nil, 0) || checkMove(&solitaire.Pile{}, &solitaire.Pile{}, 0) {
+		t.Fatal("nil/empty move accepted")
+	}
+	source := &solitaire.Pile{Stack: generic.Stack{Cards: []generic.Card{generic.NewCard("A", "S", "black", 1, 16, true)}}, Ptype: solitaire.Foundation}
+	target := &solitaire.Pile{Ptype: solitaire.Tableau}
+	if checkMove(source, target, 0) {
+		t.Fatal("foundation source accepted")
+	}
+	stacks := make([]solitaire.Pile, pileCount)
+	stacks[0] = solitaire.Pile{Stack: generic.Stack{Cards: []generic.Card{generic.NewCard("A", "S", "black", 1, 16, true)}}, Ptype: solitaire.Tableau}
+	stacks[firstFoundation] = solitaire.Pile{Ptype: solitaire.Foundation}
+	for _, cm := range []move{{from: -1, to: 0, count: 1}, {from: 0, to: -1, count: 1}, {from: 99, to: 0, count: 1}, {from: 0, to: firstFoundation, count: 2}} {
+		if applyMove(stacks, cm) {
+			t.Fatalf("invalid applyMove accepted: %+v", cm)
+		}
+	}
+}
+
+// TestApplyAndFoundationNoopEdges tests ApplyAndFoundationNoopEdges.
+// It accepts parameters t *testing.T.
+// It returns no value.
+func TestApplyAndFoundationNoopEdges(t *testing.T) {
+	g := &game{stacks: make([]solitaire.Pile, pileCount), move: move{from: -1, to: -1}}
+	if g.apply(move{}) {
+		t.Fatal("empty action reported applied")
+	}
+	g.moveAllToFoundations()
+	if gameWon(g) {
+		t.Fatal("empty game reported won")
+	}
+	g.stacks[firstFoundation].Ptype = solitaire.Foundation
+	g.stacks[firstFoundation].Cards = make([]generic.Card, 51)
+	if gameWon(g) {
+		t.Fatal("one oversized foundation reported won")
 	}
 }

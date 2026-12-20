@@ -40,12 +40,9 @@ type Deck struct {
 	AllDealt  bool
 }
 
-// NewCard returns a new card with the given criteria.
-// Rank, suit, and color are strings
-// Rv and sv are the rank and suit numeric value respectively.
-// Up is a bollean telling if the card is face up.
-//
-// Note that color, rv, and sv could be set automatecally.
+// NewCard creates card.
+// It accepts parameters rank, suit, color string, rv, sv int, up bool.
+// It returns Card.
 func NewCard(rank, suit, color string, rv, sv int, up bool) Card {
 	return Card{
 		Rank:   rank,
@@ -57,7 +54,9 @@ func NewCard(rank, suit, color string, rv, sv int, up bool) Card {
 	}
 }
 
-// NewDeck returns a deck of cards to be used.
+// NewDeck creates deck.
+// It accepts no input parameters.
+// It returns (deck Deck).
 func NewDeck() (deck Deck) {
 
 	// Valid types include Two, Three, Four, Five, Six
@@ -82,7 +81,9 @@ func NewDeck() (deck Deck) {
 	return
 }
 
-// Shuffle the deck.
+// Shuffle performs the shuffle operation.
+// It accepts no input parameters.
+// It returns no value.
 func (d *Deck) Shuffle() {
 	for i := range d.Cards {
 		// Create a random int up to the number of cards
@@ -96,7 +97,9 @@ func (d *Deck) Shuffle() {
 	}
 }
 
-// Deal a specified number of cards and set a specified number face up.
+// Deal deals cards as described by Deal.
+// It accepts parameters n, nfaceup int.
+// It returns (hand []Card).
 func (d *Deck) Deal(n, nfaceup int) (hand []Card) {
 	for i := d.LastDealt; i < d.LastDealt+n && i < len(d.Cards); i++ {
 		card := d.Cards[i]
@@ -115,7 +118,9 @@ func (d *Deck) Deal(n, nfaceup int) (hand []Card) {
 	return hand
 }
 
-// Turn a card over so if it is face down turn it face up and vice versa
+// Turn performs the turn operation.
+// It accepts no input parameters.
+// It returns no value.
 func (c *Card) Turn() {
 	if c.Faceup {
 		c.Faceup = false
@@ -124,7 +129,9 @@ func (c *Card) Turn() {
 	}
 }
 
-// Seed our randomness with the current time
+// init initializes package-level state.
+// It accepts no input parameters.
+// It returns no value.
 func init() {
 	rand.Seed(time.Now().UnixNano())
 }

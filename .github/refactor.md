@@ -15,47 +15,47 @@ This document tracks the remaining architecture and terminal UI improvements.
 
 ### UI and game boundaries
 
-- [ ] Separate terminal focus/selection state from game state.
-- [ ] Keep input translation, rendering, and game-rule application in separate layers.
-- [ ] Preserve existing keyboard shortcuts while introducing the new navigation model.
+- [x] Separate terminal focus/selection state from game state.
+- [x] Keep input translation, rendering, and game-rule application in separate layers.
+- [x] Preserve existing keyboard shortcuts while introducing the new navigation model.
 
 ### Focus and selection
 
-- [ ] Add keyboard focus navigation with arrows and `hjkl`.
-- [ ] Use `Enter` to select or move and `Esc` to clear a selection.
-- [ ] Add stable textual labels for waste, tableau piles, and foundations.
-- [ ] Add ASCII/text markers for focus and selection; do not rely on color or reverse video.
-- [ ] Report focused pile, selected pile, selected cards, and the next valid action in a fixed status area.
-- [ ] Report successful moves and invalid moves as text messages.
-- [ ] Keep status text compact and stable for braille displays and screen readers.
+- [x] Add keyboard focus navigation with arrows and `hjkl`.
+- [x] Use `Enter` to select or move and `Esc` to clear a selection.
+- [x] Add stable textual labels for waste, tableau piles, and foundations.
+- [x] Add ASCII/text markers for focus and selection; do not rely on color or reverse video.
+- [x] Report focused pile, selected pile, selected cards, and the next valid action in a fixed status area.
+- [x] Report successful moves and invalid moves as text messages.
+- [x] Keep status text compact and stable for braille displays and screen readers.
 
 ### Rendering
 
-- [ ] Render face-down cards with visible card-back placeholders.
-- [ ] Offset tableau cards so hidden and face-up cards remain distinguishable.
-- [ ] Highlight selected cards using text markers, styles, and status text.
-- [ ] Redraw the complete frame from current state.
-- [ ] Clear card regions before drawing to prevent stale cards.
-- [ ] Separate board, status, and help rendering.
+- [x] Render face-down cards with visible card-back placeholders.
+- [x] Offset tableau cards so hidden and face-up cards remain distinguishable.
+- [x] Highlight selected cards using text markers, styles, and status text.
+- [x] Redraw the complete frame from current state.
+- [x] Clear card regions before drawing to prevent stale cards.
+- [x] Separate board, status, and help rendering.
 
 ### Terminal behavior
 
-- [ ] Add suit colors and distinct styles for focus, selection, errors, and status.
-- [ ] Treat colors, borders, and reverse video as supplemental cues only.
-- [ ] Preserve readable ASCII behavior without color support.
-- [ ] Recompute layout on terminal resize events.
+- [x] Add suit colors and distinct styles for focus, selection, errors, and status.
+- [x] Treat colors, borders, and reverse video as supplemental cues only.
+- [x] Preserve readable ASCII behavior without color support.
+- [x] Recompute layout on terminal resize events.
 - [ ] Provide compact layouts where possible while retaining a clear minimum-size error.
-- [ ] Add in-terminal quit confirmation, restart, and win/loss screens.
+- [x] Add in-terminal quit confirmation, restart, and win/loss screens.
 
 ## UI validation
 
-- [ ] Test focus and selection status text with simulation screens.
-- [ ] Test textual markers independently of color and cursor styling.
-- [ ] Test face-down card rendering and tableau offsets.
-- [ ] Test invalid-move and successful-move messages.
-- [ ] Test redraw clearing after moves.
-- [ ] Test resize handling and minimum-size behavior.
-- [ ] Run `gofmt -l generic solitaire`.
-- [ ] Run `go test ./...`.
-- [ ] Run `go vet ./...`.
-- [ ] Run `go build ./...`.
+- [x] Test focus and selection status text with simulation screens.
+- [x] Test textual markers independently of color and cursor styling.
+- [x] Test face-down card rendering and tableau offsets.
+- [x] Test invalid-move and successful-move messages.
+- [x] Test redraw clearing after moves.
+- [x] Test resize handling and minimum-size behavior.
+- [x] Run `gofmt -l generic solitaire`.
+- [x] Run `go test ./...`.
+- [x] Run `go vet ./...`.
+- [x] Run `go build ./...`.

@@ -4,6 +4,9 @@ package generic
 
 import "testing"
 
+// TestStackMoveTo tests StackMoveTo.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestStackMoveTo(t *testing.T) {
 	source := Stack{Cards: []Card{
 		NewCard("Q", "S", "black", 12, 16, false),

@@ -4,6 +4,9 @@ package generic
 
 import "testing"
 
+// TestNewDeck tests NewDeck.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestNewDeck(t *testing.T) {
 	deck := NewDeck()
 	if len(deck.Cards) != 52 {
@@ -14,6 +17,9 @@ func TestNewDeck(t *testing.T) {
 	}
 }
 
+// TestShuffle tests Shuffle.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestShuffle(t *testing.T) {
 	deck := NewDeck()
 	var cards1 [52]string
@@ -32,6 +38,9 @@ func TestShuffle(t *testing.T) {
 	}
 }
 
+// TestDeal tests Deal.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestDeal(t *testing.T) {
 	deck := NewDeck()
 	deck.Shuffle()
@@ -78,6 +87,9 @@ func TestDeal(t *testing.T) {
 	}
 }
 
+// TestTurn tests Turn.
+// It accepts parameters t *testing.T.
+// It returns no value.
 func TestTurn(t *testing.T) {
 	c := Card{"A", "S", 14, 16, "black", true}
 	c.Turn()

@@ -14,3 +14,18 @@
 - Added comprehensive game, pile, and UI tests.
 - Updated the project to Go 1.24 with CI checks and Linux release archives for
   `amd64` and `arm64`.
+- Extracted reusable ordered-card operations into `generic.Stack` and updated
+  solitaire piles to preserve face-up-card invariants.
+- Added keyboard focus and selection state, textual pile labels and status
+  messages, accessible movement controls, quit confirmation, restart handling,
+  and simulation-screen coverage for the terminal UI.
+- Added a refactor roadmap documenting the remaining UI and validation work.
+- Extracted reusable terminal rendering, card display, box drawing, and focus
+  state helpers into the `terminalui` package.
+- Added deterministic headless Klondike tests covering setup, dealing, waste
+  passes, move validation, automatic foundation moves, win detection, input
+  actions, and terminal end screens.
+- Expanded Klondike coverage for focus navigation, keyboard actions, rendering
+  states, small-screen handling, and move-validation edge cases.
+- Documented all Go functions with comments describing their purpose, inputs,
+  and return values.
