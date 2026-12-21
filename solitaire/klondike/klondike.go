@@ -50,6 +50,30 @@ type uiState struct {
 	quit     bool
 }
 
+type commandOptions struct {
+	variant      int
+	logPath      string
+	voice        bool
+	voiceCommand string
+}
+
+func parseCommandOptions(args []string) (commandOptions, error) {
+	options := commandOptions{}
+	flags := flag.NewFlagSet("klondike", flag.ContinueOnError)
+	flags.SetOutput(os.Stderr)
+	flags.IntVar(&options.variant, "v", 3, "Variant of klondike 1 or 3")
+	flags.StringVar(&options.logPath, "log", "", "append debug logging to FILE")
+	flags.BoolVar(&options.voice, "voice", false, "enable self-voicing")
+	flags.StringVar(&options.voiceCommand, "voice-command", "espeak", "speech command used with -voice")
+	if err := flags.Parse(args); err != nil {
+		return commandOptions{}, err
+	}
+	if options.variant != 1 && options.variant != 3 {
+		return commandOptions{}, fmt.Errorf("variant must be 1 or 3")
+	}
+	return options, nil
+}
+
 // newUIState performs the new uistate operation.
 // It accepts no input parameters.
 // It returns uiState.
@@ -109,6 +133,53 @@ func cardDescription(card generic.Card) string {
 		return "face-down card"
 	}
 	return card.Rank + card.Suit
+}
+
+func spokenCardDescription(card generic.Card) string {
+	ranks := map[string]string{
+		"A": "Ace", "2": "Two", "3": "Three", "4": "Four", "5": "Five",
+		"6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "T": "Ten",
+		"J": "Jack", "Q": "Queen", "K": "King",
+	}
+	suits := map[string]string{
+		"S": "Spades", "H": "Hearts", "D": "Diamonds", "C": "Clubs",
+	}
+	rank, ok := ranks[card.Rank]
+	if !ok {
+		rank = card.Rank
+	}
+	suit, ok := suits[card.Suit]
+	if !ok {
+		suit = card.Suit
+	}
+	return rank + " of " + suit
+}
+
+func focusedCardsSpeech(g *game, index int) string {
+	if g == nil || index < 0 || index >= len(g.stacks) {
+		return "Unknown pile."
+	}
+	pile := g.stacks[index]
+	if len(pile.Cards) == 0 {
+		return pileLabel(index) + " is empty."
+	}
+	start := len(pile.Cards) - 1
+	if pile.Ptype == solitaire.Tableau {
+		start = pile.Firstfaceup
+	}
+	if start < 0 || start >= len(pile.Cards) {
+		return pileLabel(index) + " has no face-up cards."
+	}
+	cards := make([]string, 0, len(pile.Cards)-start)
+	for _, card := range pile.Cards[start:] {
+		if card.Faceup {
+			cards = append(cards, spokenCardDescription(card))
+		}
+	}
+	if len(cards) == 0 {
+		return pileLabel(index) + " has no face-up cards."
+	}
+	return fmt.Sprintf("%s: %s.", pileLabel(index), strings.Join(cards, ", "))
 }
 
 // selectedDescription performs the selected description operation.
@@ -442,6 +513,22 @@ func (g *game) handleKey(ev *tcell.EventKey) {
 // It accepts parameters ev *tcell.EventKey, g *game, ui *uiState.
 // It returns no value.
 func handleUIKey(ev *tcell.EventKey, g *game, ui *uiState) {
+	handleUIKeyWithVoice(ev, g, ui, nil)
+}
+
+func handleUIKeyWithVoice(ev *tcell.EventKey, g *game, ui *uiState, voice *voiceAnnouncer) {
+	previousMessage := ui.message
+	defer func() {
+		if voice != nil && ui.message != previousMessage {
+			speech := ui.message
+			if strings.HasPrefix(speech, "Focus:") {
+				speech += " " + focusedCardsSpeech(g, ui.focus)
+			}
+			if err := voice.announce(speech); err != nil {
+				ui.message = fmt.Sprintf("Self-voicing error: %v", err)
+			}
+		}
+	}()
 	debugLogger.Printf("input key=%v rune=%q modifiers=%v focus=%s selected=%s", ev.Key(), ev.Rune(), ev.Modifiers(), pileLabel(ui.focus), pileLabel(ui.selected))
 	if ui.confirm {
 		switch ev.Key() {
@@ -505,6 +592,11 @@ func handleUIKey(ev *tcell.EventKey, g *game, ui *uiState) {
 			ui.restart = true
 		case '?':
 			ui.help = !ui.help
+			if ui.help && voice != nil {
+				if err := voice.announce(helpSpeech); err != nil {
+					ui.message = fmt.Sprintf("Self-voicing error: %v", err)
+				}
+			}
 		case ' ':
 			if g.apply(move{deal: true}) {
 				ui.message = "Dealt to the waste."
@@ -585,9 +677,17 @@ func showEndScreen(s tcell.Screen, style tcell.Style, message string) {
 // playGame performs the play game operation.
 // It accepts parameters s tcell.Screen, style tcell.Style, variant int, layout screenLayout.
 // It returns int.
-func playGame(s tcell.Screen, style tcell.Style, variant int, layout screenLayout) int {
+func playGame(s tcell.Screen, style tcell.Style, variant int, layout screenLayout, voice *voiceAnnouncer) int {
 	g := newGame(variant)
 	ui := newUIState()
+	if startupMessage := voice.startupMessage(); startupMessage != "" {
+		ui.message = startupMessage
+		debugLogger.Printf("%s", startupMessage)
+	} else if voice != nil {
+		if err := voice.announce(ui.message); err != nil {
+			ui.message = fmt.Sprintf("Self-voicing error: %v", err)
+		}
+	}
 	debugLogger.Printf("game started variant=%d waste-size=%d max-passes=%d", variant, g.config.wasteSize, g.config.maxPasses)
 	for g.move.pass < g.config.maxPasses {
 		var err error
@@ -595,6 +695,11 @@ func playGame(s tcell.Screen, style tcell.Style, variant int, layout screenLayou
 		if err != nil {
 			debugLogger.Printf("render error: %v", err)
 			renderTooSmall(s, style, err)
+			if voice != nil {
+				if speakErr := voice.announce(err.Error()); speakErr != nil {
+					ui.message = fmt.Sprintf("Self-voicing error: %v", speakErr)
+				}
+			}
 		}
 		ev := s.PollEvent()
 		switch ev := ev.(type) {
@@ -602,7 +707,7 @@ func playGame(s tcell.Screen, style tcell.Style, variant int, layout screenLayou
 			if ev.Key() == tcell.KeyCtrlL {
 				s.Sync()
 			} else {
-				handleUIKey(ev, g, &ui)
+				handleUIKeyWithVoice(ev, g, &ui, voice)
 			}
 		case *tcell.EventResize:
 			width, height := s.Size()
@@ -613,20 +718,40 @@ func playGame(s tcell.Screen, style tcell.Style, variant int, layout screenLayou
 			debugLogger.Printf("new game requested")
 			g = newGame(variant)
 			ui = newUIState()
+			if voice != nil {
+				if err := voice.announce("New game started."); err != nil {
+					ui.message = fmt.Sprintf("Self-voicing error: %v", err)
+				}
+			}
 			continue
 		}
 		if ui.quit {
 			debugLogger.Printf("game quit pass=%d", g.move.pass)
+			if voice != nil {
+				if err := voice.announce("Game ended."); err != nil {
+					debugLogger.Printf("self-voicing error: %v", err)
+				}
+			}
 			showEndScreen(s, style, "Game ended.")
 			return g.move.pass
 		}
 		if gameWon(g) {
 			debugLogger.Printf("game won")
+			if voice != nil {
+				if err := voice.announce("Congratulations, you won!"); err != nil {
+					debugLogger.Printf("self-voicing error: %v", err)
+				}
+			}
 			showEndScreen(s, style, "Congratulations, you won!")
 			return -1
 		}
 	}
 	debugLogger.Printf("game ended after max passes=%d", g.move.pass)
+	if voice != nil {
+		if err := voice.announce("No more passes remain."); err != nil {
+			debugLogger.Printf("self-voicing error: %v", err)
+		}
+	}
 	showEndScreen(s, style, "No more passes remain.")
 	return g.move.pass
 }
@@ -635,21 +760,26 @@ func playGame(s tcell.Screen, style tcell.Style, variant int, layout screenLayou
 // It accepts no input parameters.
 // It returns no value.
 func main() {
-	numptr := flag.Int("v", 3, "Variant of klondike 1 or 3")
-	logPath := flag.String("log", "", "append debug logging to FILE")
-	flag.Parse()
-	variant := *numptr
-	if variant != 1 && variant != 3 {
-		fmt.Fprintf(os.Stderr, "Variant must be 1 or 3\n")
+	options, err := parseCommandOptions(os.Args[1:])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
 	}
-	closeLog, err := configureLogging(*logPath)
+	closeLog, err := configureLogging(options.logPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Unable to open log file: %v\n", err)
 		os.Exit(1)
 	}
 	defer closeLog()
-	debugLogger.Printf("starting Klondike variant=%d log=%q", variant, *logPath)
+	var voice *voiceAnnouncer
+	if options.voice {
+		voice = newVoiceAnnouncer(options.voiceCommand)
+		if voice.err != nil {
+			debugLogger.Printf("self-voicing unavailable: %v", voice.err)
+			fmt.Fprintf(os.Stderr, "Self-voicing unavailable: %v\n", voice.err)
+		}
+	}
+	debugLogger.Printf("starting Klondike variant=%d log=%q voice=%t voice-command=%q", options.variant, options.logPath, options.voice, options.voiceCommand)
 	tcell.SetEncodingFallback(tcell.EncodingFallbackASCII)
 	s, e := tcell.NewScreen()
 	if e != nil {
@@ -667,14 +797,14 @@ func main() {
 		Background(tcell.ColorWhite))
 	s.Clear()
 	s.HideCursor()
-	layout, err := drawScreen(s, tcell.StyleDefault, variant)
+	layout, err := drawScreen(s, tcell.StyleDefault, options.variant)
 	if err != nil {
 		debugLogger.Printf("initial screen layout failed: %v", err)
 		s.Fini()
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	st := playGame(s, tcell.StyleDefault, variant, layout)
+	st := playGame(s, tcell.StyleDefault, options.variant, layout, voice)
 	s.Fini()
 	if st == -1 {
 		debugLogger.Printf("process finished with win status")

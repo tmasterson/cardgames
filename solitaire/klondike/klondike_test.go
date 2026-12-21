@@ -185,6 +185,118 @@ func TestUIFocusAndSelection(t *testing.T) {
 	}
 }
 
+type testSpeaker struct {
+	messages []string
+	err      error
+}
+
+func (s *testSpeaker) Speak(text string) error {
+	s.messages = append(s.messages, text)
+	return s.err
+}
+
+func TestCommandOptionsSupportSelfVoicing(t *testing.T) {
+	options, err := parseCommandOptions([]string{"-v", "1", "-voice", "-voice-command", "say"})
+	if err != nil {
+		t.Fatalf("parseCommandOptions returned an error: %v", err)
+	}
+	if options.variant != 1 || !options.voice || options.voiceCommand != "say" {
+		t.Fatalf("unexpected options: %+v", options)
+	}
+	if _, err := parseCommandOptions([]string{"-v", "2"}); err == nil {
+		t.Fatal("invalid variant was accepted")
+	}
+}
+
+func TestSelfVoicingAnnouncesStatusChanges(t *testing.T) {
+	speaker := &testSpeaker{}
+	voice := &voiceAnnouncer{speaker: speaker}
+	g := newGameWithDeck(1, generic.NewDeck())
+	ui := newUIState()
+
+	handleUIKeyWithVoice(tcell.NewEventKey(tcell.KeyRight, 0, tcell.ModNone), g, &ui, voice)
+	if len(speaker.messages) != 1 || !strings.Contains(speaker.messages[0], "Focus: Tableau 2.") ||
+		!strings.Contains(speaker.messages[0], "Tableau 2:") {
+		t.Fatalf("unexpected focus announcement: %#v", speaker.messages)
+	}
+
+	handleUIKeyWithVoice(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone), g, &ui, voice)
+	if len(speaker.messages) != 2 || speaker.messages[1] != "Selected Tableau 2. Choose a destination." {
+		t.Fatalf("unexpected selection announcement: %#v", speaker.messages)
+	}
+}
+
+func TestFocusedCardsSpeechReadsFaceUpCards(t *testing.T) {
+	g := &game{stacks: make([]solitaire.Pile, pileCount)}
+	g.stacks[0] = solitaire.Pile{
+		Stack: generic.Stack{Cards: []generic.Card{
+			generic.NewCard("K", "S", "black", 13, 16, false),
+			generic.NewCard("Q", "H", "red", 12, 8, true),
+			generic.NewCard("J", "C", "black", 11, 16, true),
+		}},
+		Firstfaceup: 1,
+		Ptype:       solitaire.Tableau,
+	}
+	if got := focusedCardsSpeech(g, 0); got != "Tableau 1: Queen of Hearts, Jack of Clubs." {
+		t.Fatalf("unexpected face-up card speech: %q", got)
+	}
+}
+
+func TestSelfVoicingCanBeDisabled(t *testing.T) {
+	speaker := &testSpeaker{}
+	g := newGameWithDeck(1, generic.NewDeck())
+	ui := newUIState()
+
+	handleUIKeyWithVoice(tcell.NewEventKey(tcell.KeyRight, 0, tcell.ModNone), g, &ui, nil)
+	if len(speaker.messages) != 0 {
+		t.Fatalf("disabled self-voicing produced announcements: %#v", speaker.messages)
+	}
+}
+
+func TestSelfVoicingBackendFailureIsReported(t *testing.T) {
+	speaker := &testSpeaker{err: errors.New("backend down")}
+	voice := &voiceAnnouncer{speaker: speaker}
+	g := newGameWithDeck(1, generic.NewDeck())
+	ui := newUIState()
+
+	handleUIKeyWithVoice(tcell.NewEventKey(tcell.KeyRight, 0, tcell.ModNone), g, &ui, voice)
+	if voice.speaker != nil {
+		t.Fatal("failed speech backend was not disabled")
+	}
+	if !strings.Contains(ui.message, "Self-voicing error: backend down") {
+		t.Fatalf("speech failure was not reported: %q", ui.message)
+	}
+}
+
+func TestPlayGamePassesVoiceToInputHandling(t *testing.T) {
+	s := mkTestScreen(t, "")
+	defer s.Fini()
+	s.SetSize(80, 25)
+	layout, err := drawScreen(s, tcell.StyleDefault, 1)
+	if err != nil {
+		t.Fatalf("drawScreen failed: %v", err)
+	}
+	for _, event := range []*tcell.EventKey{
+		tcell.NewEventKey(tcell.KeyRight, 0, tcell.ModNone),
+		tcell.NewEventKey(tcell.KeyRune, 'Q', tcell.ModNone),
+		tcell.NewEventKey(tcell.KeyRune, 'Q', tcell.ModNone),
+		tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone),
+	} {
+		if err := s.PostEvent(event); err != nil {
+			t.Fatalf("posting event failed: %v", err)
+		}
+	}
+	speaker := &testSpeaker{}
+	voice := &voiceAnnouncer{speaker: speaker}
+	playGame(s, tcell.StyleDefault, 1, layout, voice)
+	if len(speaker.messages) == 0 || speaker.messages[0] != "Select a pile with Enter or move focus with arrows/hjkl." {
+		t.Fatalf("startup announcement missing: %#v", speaker.messages)
+	}
+	if !strings.Contains(strings.Join(speaker.messages, "\n"), "Focus: Tableau 2.") {
+		t.Fatalf("cursor movement was not announced: %#v", speaker.messages)
+	}
+}
+
 // TestUIInvalidMoveMessage tests UIInvalidMoveMessage.
 // It accepts parameters t *testing.T.
 // It returns no value.

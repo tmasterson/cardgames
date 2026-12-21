@@ -101,13 +101,13 @@ git diff --check
 
 ### Self-voicing
 
-- [ ] Add a command-line argument to enable self-voicing without changing the default silent behavior.
-- [ ] Define a speech interface and injectable implementation so game logic is independent of the platform speech backend.
-- [ ] Announce focus changes, selections, available actions, moves, invalid moves, deals, resize errors, and win/loss states.
-- [ ] Keep announcements concise, deterministic, and coordinated with the fixed status-area text.
-- [ ] Handle unavailable or failing speech backends explicitly while keeping the terminal game playable.
-- [ ] Document the command-line option, supported speech backend requirements, and fallback behavior.
-- [ ] Add tests for argument parsing, announcement content, event ordering, disabled self-voicing, and speech-backend failures.
+- [x] Add a command-line argument to enable self-voicing without changing the default silent behavior.
+- [x] Define a speech interface and injectable implementation so game logic is independent of the platform speech backend.
+- [x] Announce focus changes, selections, available actions, moves, invalid moves, deals, resize errors, and win/loss states.
+- [x] Keep announcements concise, deterministic, and coordinated with the fixed status-area text.
+- [x] Handle unavailable or failing speech backends explicitly while keeping the terminal game playable.
+- [x] Document the command-line option, supported speech backend requirements, and fallback behavior.
+- [x] Add tests for argument parsing, announcement content, event ordering, disabled self-voicing, and speech-backend failures.
 
 ## UI validation
 

@@ -10,6 +10,12 @@ import (
 	"github.com/tmasterson/cardgames/generic"
 )
 
+func TestNewCommandSpeakerRejectsUnavailableCommand(t *testing.T) {
+	if _, err := NewCommandSpeaker("command-that-does-not-exist-cardgames"); err == nil {
+		t.Fatal("unavailable speech command was accepted")
+	}
+}
+
 // testScreen performs the test screen operation.
 // It accepts parameters t *testing.T.
 // It returns tcell.SimulationScreen.

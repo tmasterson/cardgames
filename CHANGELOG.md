@@ -13,6 +13,12 @@
   validation, dealing, foundation automation, pass handling, and win detection.
 - Updated the terminal command to delegate game state transitions to the
   reusable engine and added headless engine tests.
+- Added optional self-voicing with `-voice` and configurable speech commands,
+  including explicit unavailable-backend and runtime-failure reporting.
+- Fixed gameplay input handling so self-voicing announces cursor movement and
+  other status changes while the game is running.
+- Self-voicing now reads the visible face-up cards in the focused pile using
+  spoken rank and suit names.
 - Consolidated the refactor roadmap and refactor plan into `.github/refactor.md`.
 - Added roadmap items for self-voicing and the future injectable-rules and
   importable-game-package architecture.

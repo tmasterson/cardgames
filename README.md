@@ -13,7 +13,7 @@ Prebuilt releases are provided for 64-bit Linux on `amd64` and `arm64`.
 You need:
 
 - A Linux system with a terminal emulator
-- A terminal at least 80 columns by 25 rows
+- A terminal at least 40 columns by 21 rows
 - `curl` or `wget` to download the archive
 - `tar` to extract the archive
 
@@ -67,6 +67,16 @@ package manager.
 
 The `-v` option selects the waste-deal variant: `-v 1` deals one card at a
 time, while `-v 3` deals three cards at a time (the default).
+
+Use `-voice` to enable self-voicing through the `espeak` command. The speech
+command must be installed and available on `PATH`; use `-voice-command` to
+select another compatible command. If the command is unavailable or fails,
+the game reports the problem and remains playable without speech:
+
+```sh
+klondike -voice
+klondike -voice -voice-command say
+```
 
 During play, select tableau piles with `A` through `G`, select the waste with
 `W`, and enter a number to move that many cards. Press `Enter` to complete a
