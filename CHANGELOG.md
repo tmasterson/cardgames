@@ -3,6 +3,16 @@
 
 # Changelog
 
+## 2026-12-21
+
+- Added compact terminal layouts for screens as small as 40x21 while
+  preserving a clear minimum-size error and the standard 80x25 layout.
+- Kept focus indicators within the visible tableau when compact layouts reduce
+  the available card rows.
+- Consolidated the refactor roadmap and refactor plan into `.github/refactor.md`.
+- Added roadmap items for self-voicing and the future injectable-rules and
+  importable-game-package architecture.
+
 ## 2026-12-20
 
 - Refactored Klondike game state, input handling, rendering, and rules into

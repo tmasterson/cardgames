@@ -136,6 +136,20 @@ func TestDrawScreen(t *testing.T) {
 	if layout.waste.leftX != 0 || layout.foundations[0].leftX != 12 || layout.foundations[3].rightX != 39 {
 		t.Errorf("screen layout changed: waste=%+v foundations=%+v", layout.waste, layout.foundations)
 	}
+
+	s.SetSize(40, 21)
+	layout, err = drawScreen(s, tcell.StyleDefault, 3)
+	if err != nil {
+		t.Fatalf("compact layout should fit the minimum size: %v", err)
+	}
+	if layout.tableau.botY != 16 {
+		t.Errorf("compact tableau height changed: got bottom row %d, want 16", layout.tableau.botY)
+	}
+
+	s.SetSize(39, 21)
+	if _, err = drawScreen(s, tcell.StyleDefault, 3); err == nil {
+		t.Error("expected an error below the compact minimum width")
+	}
 }
 
 // TestUIFocusAndSelection tests UIFocusAndSelection.

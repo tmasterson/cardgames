@@ -5,6 +5,58 @@
 
 This document tracks the remaining architecture and terminal UI improvements.
 
+## Completed refactor
+
+### Initial cleanup
+
+- [x] Replace Klondike pile-index magic numbers with named constants.
+- [x] Group terminal box coordinates in `screenLayout`.
+- [x] Consolidate terminal rendering to one `Show()` call per game-loop iteration.
+- [x] Centralize suit-to-foundation mapping.
+- [x] Remove redundant slice conversions.
+- [x] Add bounds protection to `Pile.CheckMove`.
+- [x] Encapsulate deck, piles, variant, and current move in `game`.
+- [x] Remove the gameplay variant global and pass the variant explicitly.
+- [x] Separate keyboard parsing from state mutation; key parsing now emits a deal action.
+- [x] Update tests for variants, layout invariants, invalid indexes, and side-effect-free key parsing.
+
+### Foundation and package boundaries
+
+- [x] Separate Klondike game rules from terminal UI rendering and input handling.
+- [x] Encapsulate pile transitions and preserve `Firstfaceup` invariants through `MoveStart` and `MoveTo`.
+- [x] Replace raw pile types and move counts with typed/domain values.
+- [x] Keep move validation centralized while exposing a reusable move execution boundary.
+
+### Reusable solitaire engine
+
+- [x] Clarify move semantics by separating card counts from source indexes.
+- [x] Move generic move representation and execution into `solitaire`.
+- [x] Keep reusable game state, waste recycling, pass handling, and win-state mechanics outside terminal rendering.
+- [x] Inject deterministic deck sources for reproducible game setup tests.
+- [x] Centralize variant selection and game configuration in the game state.
+
+### Klondike cleanup
+
+- [x] Keep Klondike setup, tableau/foundation rules, and waste-1/waste-3 behavior in the non-rendering game layer.
+- [x] Keep terminal rendering layout data-driven through `screenLayout`.
+- [x] Remove stale commented code, obsolete interfaces, and unnecessary compatibility wrappers.
+
+### Validation and automation
+
+- [x] Add focused tests for the reusable solitaire engine and game/UI boundary.
+- [x] Add CI checks for formatting, tests, vet, and builds.
+
+### Completed refactor validation
+
+The completed refactor passes:
+
+```text
+go test ./...
+go vet ./...
+go build ./...
+git diff --check
+```
+
 ## Generic card containers
 
 - [x] Extract reusable ordered-card operations into `generic.Stack`.
@@ -44,8 +96,18 @@ This document tracks the remaining architecture and terminal UI improvements.
 - [x] Treat colors, borders, and reverse video as supplemental cues only.
 - [x] Preserve readable ASCII behavior without color support.
 - [x] Recompute layout on terminal resize events.
-- [ ] Provide compact layouts where possible while retaining a clear minimum-size error.
+- [x] Provide compact layouts where possible while retaining a clear minimum-size error.
 - [x] Add in-terminal quit confirmation, restart, and win/loss screens.
+
+### Self-voicing
+
+- [ ] Add a command-line argument to enable self-voicing without changing the default silent behavior.
+- [ ] Define a speech interface and injectable implementation so game logic is independent of the platform speech backend.
+- [ ] Announce focus changes, selections, available actions, moves, invalid moves, deals, resize errors, and win/loss states.
+- [ ] Keep announcements concise, deterministic, and coordinated with the fixed status-area text.
+- [ ] Handle unavailable or failing speech backends explicitly while keeping the terminal game playable.
+- [ ] Document the command-line option, supported speech backend requirements, and fallback behavior.
+- [ ] Add tests for argument parsing, announcement content, event ordering, disabled self-voicing, and speech-backend failures.
 
 ## UI validation
 
@@ -59,3 +121,25 @@ This document tracks the remaining architecture and terminal UI improvements.
 - [x] Run `go test ./...`.
 - [x] Run `go vet ./...`.
 - [x] Run `go build ./...`.
+
+## Future architecture
+
+### Injectable Klondike rules
+
+- [ ] Identify the validation decisions currently embedded in the Klondike game layer.
+- [ ] Define a rules interface for legal moves, pile transitions, waste recycling, pass limits, and win detection.
+- [ ] Move the existing Klondike validation into the default rules implementation without changing behavior.
+- [ ] Inject the rules implementation into game construction and move application.
+- [ ] Add focused tests using the default rules and a deterministic test double.
+- [ ] Verify that invalid moves, waste variants, pass limits, and win detection remain unchanged.
+
+### Importable game package
+
+- [ ] Separate reusable Klondike state transitions from terminal-specific types, rendering, input, logging, and screen management.
+- [ ] Create an importable Klondike package with a small public API for game creation, state inspection, move application, dealing, restart, and game status.
+- [ ] Keep command-line parsing and terminal initialization in a thin `main` package.
+- [ ] Update the terminal command to use the importable package without duplicating game rules.
+- [ ] Preserve existing keyboard shortcuts, variants, status messages, and terminal behavior.
+- [ ] Add package-level tests that do not require a terminal or `tcell.Screen`.
+- [ ] Add an integration test covering the terminal command and package boundary.
+- [ ] Run `gofmt -l generic solitaire`, `go test ./...`, `go vet ./...`, and `go build ./...`.

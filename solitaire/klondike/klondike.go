@@ -6,7 +6,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -32,6 +31,13 @@ type screenLayout struct {
 	foundations [foundationCount]box
 	tableau     box
 }
+
+const (
+	minimumScreenWidth   = 40
+	minimumScreenHeight  = 21
+	standardScreenWidth  = 80
+	standardScreenHeight = 25
+)
 
 type uiState struct {
 	focus    int
@@ -177,9 +183,10 @@ func makeBox(s tcell.Screen, title string, leftX, topY, rightX, botY int, style 
 func drawScreen(s tcell.Screen, style tcell.Style, variant int) (screenLayout, error) {
 	var layout screenLayout
 	w, h := s.Size()
-	if w < 80 || h < 25 {
-		return layout, errors.New("Screen size must be at least 80 by 25")
+	if w < minimumScreenWidth || h < minimumScreenHeight {
+		return layout, fmt.Errorf("screen size must be at least %d by %d", minimumScreenWidth, minimumScreenHeight)
 	}
+	compact := w < standardScreenWidth || h < standardScreenHeight
 	center := w / 2
 	title := fmt.Sprintf("Klondike %d variant", variant)
 	putString(s, center-len(title)/2, 0, style, title)
@@ -200,9 +207,16 @@ func drawScreen(s tcell.Screen, style tcell.Style, variant int) (screenLayout, e
 		}
 		previous = layout.foundations[i]
 	}
-	layout.tableau, err = makeBox(s, "Tableau", 0, layout.foundations[0].botY+2, 23, layout.foundations[1].botY+16, style)
+	tableauBottom := layout.foundations[1].botY + 16
+	if compact {
+		tableauBottom = h - 5
+	}
+	layout.tableau, err = makeBox(s, "Tableau", 0, layout.foundations[0].botY+2, 23, tableauBottom, style)
 	if err != nil {
 		return layout, err
+	}
+	if compact {
+		return layout, nil
 	}
 	x := layout.tableau.rightX + 5
 	y := layout.tableau.topY
@@ -239,6 +253,9 @@ func focusPosition(stacks []solitaire.Pile, layout screenLayout, focus int) (int
 		y := layout.tableau.topY + 1
 		if len(pile.Cards) > 0 {
 			y += pile.Firstfaceup
+		}
+		if y >= layout.tableau.botY {
+			y = layout.tableau.botY - 1
 		}
 		return layout.tableau.leftX + focus*3 + 1, y
 	case solitaire.Waste:
