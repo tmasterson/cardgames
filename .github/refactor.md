@@ -126,20 +126,20 @@ git diff --check
 
 ### Injectable Klondike rules
 
-- [ ] Identify the validation decisions currently embedded in the Klondike game layer.
-- [ ] Define a rules interface for legal moves, pile transitions, waste recycling, pass limits, and win detection.
-- [ ] Move the existing Klondike validation into the default rules implementation without changing behavior.
-- [ ] Inject the rules implementation into game construction and move application.
-- [ ] Add focused tests using the default rules and a deterministic test double.
-- [ ] Verify that invalid moves, waste variants, pass limits, and win detection remain unchanged.
+- [x] Identify the validation decisions currently embedded in the Klondike game layer.
+- [x] Define a rules interface for legal moves, pile transitions, waste recycling, pass limits, and win detection.
+- [x] Move the existing Klondike validation into the default rules implementation without changing behavior.
+- [x] Inject the rules implementation into game construction and move application.
+- [x] Add focused tests using the default rules and a deterministic test double.
+- [x] Verify that invalid moves, waste variants, pass limits, and win detection remain unchanged.
 
 ### Importable game package
 
-- [ ] Separate reusable Klondike state transitions from terminal-specific types, rendering, input, logging, and screen management.
-- [ ] Create an importable Klondike package with a small public API for game creation, state inspection, move application, dealing, restart, and game status.
-- [ ] Keep command-line parsing and terminal initialization in a thin `main` package.
-- [ ] Update the terminal command to use the importable package without duplicating game rules.
-- [ ] Preserve existing keyboard shortcuts, variants, status messages, and terminal behavior.
-- [ ] Add package-level tests that do not require a terminal or `tcell.Screen`.
-- [ ] Add an integration test covering the terminal command and package boundary.
-- [ ] Run `gofmt -l generic solitaire`, `go test ./...`, `go vet ./...`, and `go build ./...`.
+- [x] Separate reusable Klondike state transitions from terminal-specific types, rendering, input, logging, and screen management.
+- [x] Create an importable Klondike package with a small public API for game creation, state inspection, move application, dealing, restart, and game status.
+- [x] Keep command-line parsing and terminal initialization in a thin `main` package.
+- [x] Update the terminal command to use the importable package without duplicating game rules.
+- [x] Preserve existing keyboard shortcuts, variants, status messages, and terminal behavior.
+- [x] Add package-level tests that do not require a terminal or `tcell.Screen`.
+- [x] Add an integration test covering the terminal command and package boundary.
+- [x] Run `gofmt -l generic solitaire`, `go test ./...`, `go vet ./...`, and `go build ./...`.

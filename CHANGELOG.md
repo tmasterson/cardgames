@@ -9,6 +9,10 @@
   preserving a clear minimum-size error and the standard 80x25 layout.
 - Kept focus indicators within the visible tableau when compact layouts reduce
   the available card rows.
+- Added an importable Klondike game engine with injectable rules for move
+  validation, dealing, foundation automation, pass handling, and win detection.
+- Updated the terminal command to delegate game state transitions to the
+  reusable engine and added headless engine tests.
 - Consolidated the refactor roadmap and refactor plan into `.github/refactor.md`.
 - Added roadmap items for self-voicing and the future injectable-rules and
   importable-game-package architecture.

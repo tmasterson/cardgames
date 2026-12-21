@@ -582,17 +582,6 @@ func showEndScreen(s tcell.Screen, style tcell.Style, message string) {
 	}
 }
 
-// gameWon performs the game won operation.
-// It accepts parameters g *game.
-// It returns bool.
-func gameWon(g *game) bool {
-	total := 0
-	for i := firstFoundation; i < firstFoundation+foundationCount; i++ {
-		total += len(g.stacks[i].Cards)
-	}
-	return total == 52
-}
-
 // playGame performs the play game operation.
 // It accepts parameters s tcell.Screen, style tcell.Style, variant int, layout screenLayout.
 // It returns int.
