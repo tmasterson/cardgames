@@ -185,6 +185,42 @@ func TestUIFocusAndSelection(t *testing.T) {
 	}
 }
 
+func TestUISelectionMovesRequestedTableauSuffix(t *testing.T) {
+	g := &game{
+		stacks: make([]solitaire.Pile, pileCount),
+		move:   move{from: -1, to: -1},
+	}
+	g.stacks[0] = solitaire.Pile{
+		Ptype:       solitaire.Tableau,
+		Firstfaceup: 1,
+		Stack: generic.Stack{Cards: []generic.Card{
+			generic.NewCard("K", "S", "black", 13, 16, false),
+			generic.NewCard("Q", "H", "red", 12, 8, true),
+			generic.NewCard("J", "S", "black", 11, 16, true),
+		}},
+	}
+	g.stacks[1] = solitaire.Pile{
+		Ptype: solitaire.Tableau,
+		Stack: generic.Stack{Cards: []generic.Card{
+			generic.NewCard("K", "C", "black", 13, 2, true),
+		}},
+	}
+	ui := newUIState()
+	ui.focus = 0
+
+	handleUIKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone), g, &ui)
+	handleUIKey(tcell.NewEventKey(tcell.KeyRune, '2', tcell.ModNone), g, &ui)
+	ui.focus = 1
+	handleUIKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone), g, &ui)
+
+	if len(g.stacks[0].Cards) != 1 || len(g.stacks[1].Cards) != 3 {
+		t.Fatalf("partial move failed: source=%d target=%d message=%q", len(g.stacks[0].Cards), len(g.stacks[1].Cards), ui.message)
+	}
+	if g.stacks[0].Firstfaceup != 0 || !g.stacks[0].Cards[0].Faceup {
+		t.Fatalf("source card was not revealed: firstfaceup=%d faceup=%t", g.stacks[0].Firstfaceup, g.stacks[0].Cards[0].Faceup)
+	}
+}
+
 type testSpeaker struct {
 	messages []string
 	err      error

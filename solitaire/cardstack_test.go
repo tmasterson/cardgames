@@ -261,7 +261,8 @@ func TestMoveStart(t *testing.T) {
 	}{
 		{count: 0, want: 2, ok: true},
 		{count: 1, want: 3, ok: true},
-		{count: 4, want: 0, ok: true},
+		{count: 2, want: 2, ok: true},
+		{count: 4, want: 0, ok: false},
 		{count: 5, want: 0, ok: false},
 	}
 	for _, test := range tests {

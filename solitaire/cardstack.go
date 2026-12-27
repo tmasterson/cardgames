@@ -142,5 +142,9 @@ func (p *Pile) MoveStart(count int) (int, bool) {
 	if count > len(p.Cards) {
 		return 0, false
 	}
-	return len(p.Cards) - count, true
+	start := len(p.Cards) - count
+	if start < p.Firstfaceup {
+		return 0, false
+	}
+	return start, true
 }
