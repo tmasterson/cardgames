@@ -98,8 +98,9 @@ func (DefaultRules) ValidateMove(from, to *solitaire.Pile, index int) bool {
 			card1.Color != card2.Color && card1.Faceup && card2.Faceup) ||
 			(card1.Rvalue == 13 && card2.Rvalue == 0 && card1.Faceup)
 	case solitaire.Foundation:
-		return (card1.Rvalue == 1 && card2.Rvalue == 0) ||
-			(card1.Rvalue-1 == card2.Rvalue && card1.Suit == card2.Suit)
+		return card1.Faceup &&
+			((card1.Rvalue == 1 && card2.Rvalue == 0) ||
+				(card1.Rvalue-1 == card2.Rvalue && card1.Suit == card2.Suit))
 	default:
 		return false
 	}
@@ -128,6 +129,14 @@ func (r DefaultRules) DealToWaste(stacks []solitaire.Pile, deck *generic.Deck, p
 
 // ApplyMove validates and applies a move using the default rules.
 func (r DefaultRules) ApplyMove(stacks []solitaire.Pile, move solitaire.Move) bool {
+	if move.To >= 0 && move.To < len(stacks) &&
+		stacks[move.To].Ptype == solitaire.Foundation {
+		if move.Count == 0 {
+			move.Count = 1
+		} else if move.Count != 1 {
+			return false
+		}
+	}
 	return solitaire.ApplyMove(stacks, move, r.ValidateMove)
 }
 

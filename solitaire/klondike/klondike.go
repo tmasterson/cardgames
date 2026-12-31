@@ -321,12 +321,14 @@ func focusPosition(stacks []solitaire.Pile, layout screenLayout, focus int) (int
 	pile := stacks[focus]
 	switch pile.Ptype {
 	case solitaire.Tableau:
-		y := layout.tableau.topY + 1
-		if len(pile.Cards) > 0 {
-			y += pile.Firstfaceup
-		}
+		maxRows := layout.tableau.botY - layout.tableau.topY - 1
+		start := tableauVisibleStart(pile, maxRows)
+		y := layout.tableau.topY + 1 + pile.Firstfaceup - start
 		if y >= layout.tableau.botY {
 			y = layout.tableau.botY - 1
+		}
+		if y < layout.tableau.topY+1 {
+			y = layout.tableau.topY + 1
 		}
 		return layout.tableau.leftX + focus*3 + 1, y
 	case solitaire.Waste:
@@ -337,6 +339,20 @@ func focusPosition(stacks []solitaire.Pile, layout screenLayout, focus int) (int
 	default:
 		return 0, 0
 	}
+}
+
+func tableauVisibleStart(pile solitaire.Pile, maxRows int) int {
+	if maxRows <= 0 || len(pile.Cards) <= maxRows {
+		return 0
+	}
+	start := len(pile.Cards) - maxRows
+	if pile.Firstfaceup < start {
+		start = pile.Firstfaceup
+	}
+	if start < 0 {
+		return 0
+	}
+	return start
 }
 
 // showStacks performs the show stacks operation.
@@ -360,18 +376,17 @@ func showStacks(s tcell.Screen, stacks []solitaire.Pile, layout screenLayout, st
 				putString(s, x, layout.tableau.topY+1, style, marker+"--")
 				continue
 			}
-			for k, card := range pile.Cards {
-				if k >= maxRows {
-					putString(s, x, layout.tableau.topY+maxRows, style, "..")
-					break
-				}
+			start := tableauVisibleStart(pile, maxRows)
+			for k := start; k < len(pile.Cards); k++ {
+				card := pile.Cards[k]
+				row := k - start
 				marker := " "
 				if selected {
 					marker = "*"
 				} else if focused && k == pile.Firstfaceup {
 					marker = ">"
 				}
-				showCard(s, x, layout.tableau.topY+k+1, card, style, marker, selected && (ui.count <= 0 || k >= len(pile.Cards)-ui.count), focused)
+				showCard(s, x, layout.tableau.topY+row+1, card, style, marker, selected && (ui.count <= 0 || k >= len(pile.Cards)-ui.count), focused)
 			}
 		case solitaire.Waste:
 			if len(pile.Cards) > 0 {

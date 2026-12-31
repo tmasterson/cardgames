@@ -505,6 +505,43 @@ func TestRenderFramePlacesFocusMarkerAtFaceUpGroup(t *testing.T) {
 	}
 }
 
+func TestRenderFrameKeepsFirstFaceUpCardVisibleInLongTableau(t *testing.T) {
+	s := mkTestScreen(t, "")
+	defer s.Fini()
+	s.SetSize(40, 21)
+	g := &game{
+		stacks: make([]solitaire.Pile, pileCount),
+		move:   move{from: -1, to: -1},
+		deck:   generic.Deck{Cards: make([]generic.Card, 52)},
+	}
+	cards := make([]generic.Card, 15)
+	for i := range cards {
+		cards[i] = generic.NewCard("9", "C", "black", 9, 2, false)
+	}
+	cards[12] = generic.NewCard("Q", "H", "red", 12, 8, true)
+	cards[13] = generic.NewCard("J", "S", "black", 11, 16, true)
+	cards[14] = generic.NewCard("T", "D", "red", 10, 4, true)
+	g.stacks[0] = solitaire.Pile{
+		Stack:       generic.Stack{Cards: cards},
+		Firstfaceup: 12,
+		Ptype:       solitaire.Tableau,
+	}
+	ui := newUIState()
+	ui.focus = 0
+
+	if _, err := renderFrame(s, tcell.StyleDefault, 3, g, ui); err != nil {
+		t.Fatalf("renderFrame failed: %v", err)
+	}
+	contents, _, _ := s.GetContents()
+	var rendered strings.Builder
+	for _, cell := range contents {
+		rendered.WriteString(string(cell.Runes))
+	}
+	if !strings.Contains(rendered.String(), ">QH") {
+		t.Fatalf("first face-up card was not visible in long tableau: %q", rendered.String())
+	}
+}
+
 // TestRenderFramePlacesCursorAtFocusMarker tests RenderFramePlacesCursorAtFocusMarker.
 // It accepts parameters t *testing.T.
 // It returns no value.
@@ -693,6 +730,47 @@ func TestApplyMoveRejectsInvalidMovesWithoutMutation(t *testing.T) {
 	}
 	if applyMove(stacks, move{from: 0, to: 0, count: 1}) {
 		t.Fatal("self move was applied")
+	}
+}
+
+func TestApplyMoveToFoundationUsesTopCard(t *testing.T) {
+	stacks := make([]solitaire.Pile, pileCount)
+	stacks[0] = solitaire.Pile{
+		Stack: generic.Stack{Cards: []generic.Card{
+			generic.NewCard("Q", "H", "red", 12, 8, false),
+			generic.NewCard("A", "S", "black", 1, 16, true),
+		}},
+		Firstfaceup: 1,
+		Ptype:       solitaire.Tableau,
+	}
+	stacks[firstFoundation] = solitaire.Pile{Ptype: solitaire.Foundation}
+
+	if !applyMove(stacks, move{from: 0, to: firstFoundation}) {
+		t.Fatal("default foundation move should use the top face-up card")
+	}
+	if len(stacks[0].Cards) != 1 || len(stacks[firstFoundation].Cards) != 1 {
+		t.Fatalf("foundation move sizes: source=%d foundation=%d",
+			len(stacks[0].Cards), len(stacks[firstFoundation].Cards))
+	}
+}
+
+func TestApplyMoveRejectsMultipleCardsToFoundation(t *testing.T) {
+	stacks := make([]solitaire.Pile, pileCount)
+	stacks[0] = solitaire.Pile{
+		Stack: generic.Stack{Cards: []generic.Card{
+			generic.NewCard("A", "S", "black", 1, 16, true),
+			generic.NewCard("2", "S", "black", 2, 16, true),
+		}},
+		Firstfaceup: 0,
+		Ptype:       solitaire.Tableau,
+	}
+	stacks[firstFoundation] = solitaire.Pile{Ptype: solitaire.Foundation}
+
+	if applyMove(stacks, move{from: 0, to: firstFoundation, count: 2}) {
+		t.Fatal("multiple cards should not move to a foundation")
+	}
+	if len(stacks[0].Cards) != 2 || len(stacks[firstFoundation].Cards) != 0 {
+		t.Fatal("rejected foundation move mutated piles")
 	}
 }
 
